@@ -1,0 +1,48 @@
+// Report palette and reusable type scale
+$ink: #102d42;
+$teal: #007568;
+$wash: #eaf6f2;
+$rule: #c8dcd9;
+page { color: $ink; font-size: 12; line-height: 1.32; }
+span.link { color: $teal; }
+.right { text-align: right; }
+.center { text-align: center; }
+.label { color: $teal; font-size: 10; font-weight: bold; }
+.title { font-weight: bold; font-size: 32; line-height: 1.12; }
+.h2 { font-size: 19; font-weight: bold; }
+.note { font-size: 10; color: #496575; }
+.top { border-bottom: 1 solid $teal; padding-bottom: 10; font-size: 10; font-weight: bold; }
+.foot { border-top: 1 solid $rule; padding-top: 10; font-size: 10; color: #496575; }
+.cover {
+  color: white;
+  .mast { font-size: 15; font-weight: bold; }
+  .season { font-size: 13; font-weight: bold; color: #80f2ce; }
+  .headline { font-size: 59; font-weight: bold; line-height: 1.02; }
+  .deck { font-size: 16; color: #c3e8e9; }
+  span.link { color: white; }
+}
+.panel {
+  background: $wash; padding: 16; min-height: 134; border-top: 2 solid $teal;
+  .number { font-size: 34; font-weight: bold; line-height: 1.05; }
+  &.dark { background: $ink; color: white; border-top: 2 solid $ink;
+    .label { color: #80f2ce; }
+  }
+}
+.chart { background: #f3f8f8; padding: 12; }
+table {
+  th { background: $ink; color: white; }
+  td, th { padding: 8; font-size: 11; border-bottom: 0.6 solid $rule; }
+  .num { text-align: right; }
+  &.trend {
+    th, td { padding: 6 2; text-align: center; font-size: 10; }
+    .change { background: $wash; }
+  }
+  &.index {
+    td { padding: 16 4; font-size: 15; }
+    .id { color: $teal; font-weight: bold; }
+  }
+  &.tree {
+    td { padding: 0; text-align: center; min-height: 18; border: none; }
+    .node { background: $wash; padding: 8 0; font-weight: bold; }
+  }
+}

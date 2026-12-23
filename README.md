@@ -1,0 +1,95 @@
+# PdfWeave
+
+[简体中文](README.zh-CN.md) · [API reference](docs/API.md) · [AI guide](docs/AI-GUIDE.md) · [Six-page report](examples/output/annual-report.pdf)
+
+Create PDF 1.7 reports from Java components, with a Java 8 API target and **no third-party library dependencies**. Combine a fixed cover, a content-sized dashboard and a paginated ledger in one output stream. Layout lives in Java. A small SCSS dialect handles reusable styles.
+
+[![Page two of the example, showing two metrics and the monthly trend](examples/overview.png)](examples/output/annual-report.pdf)
+
+## Build and use
+
+From the repository root, use Maven 3.9 with a full JDK, for example JDK 21. The build compiles with `--release 8`. The runtime needs Java desktop and XML support, and works headlessly. Maven downloads build plugins. Production and test sources use only JDK APIs.
+
+```sh
+mvn clean install
+```
+
+This runs the checks, including a loopback HTTP request, writes examples to `target/examples` and installs the snapshot locally. In a consuming project on the same machine, add this dependency. No public artifact repository is required for this local installation.
+
+```xml
+<dependency>
+  <groupId>io.github.doc-weave-kit</groupId>
+  <artifactId>pdfweave</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+</dependency>
+```
+
+## First report
+
+```java
+import io.github.docweavekit.pdf.*;
+import static io.github.docweavekit.pdf.Blocks.*;
+import java.io.IOException;
+import java.nio.file.Paths;
+
+public class Review {
+    static Component metric(String label, String value) {
+        return () -> stack(4, text(label), text(value).css("value")).css("card");
+    }
+
+    public static void main(String[] args) throws IOException {
+        try (PdfWeave pdf = PdfWeave.open(Paths.get("review.pdf"))) {
+            pdf.property("Title", "Delivery review")
+               .scss(".card { background: #eaf6f2; padding: 12; "
+                   + ".value { font-size: 22; font-weight: bold; } } "
+                   + "td, th { border: 0.5 solid #a9c9c6; }");
+            pdf.page(Page.auto(520).gap(16).anchor("summary")
+                .add(columns(12, metric("On time", "96%"), metric("Target", "95%")),
+                     rich().jump("Open the ledger", "ledger")));
+            pdf.page(Page.a4().anchor("ledger")
+                .header(n -> rich().jump("Back to summary", "summary"))
+                .footer(n -> text("Dispatch   /   " + n))
+                .add(table(2, 1).header("Region", "Requests")
+                     .row("North", "125").row("South", "175")));
+        }
+    }
+}
+```
+
+For a servlet, set the response headers before opening the writer. The caller owns the stream. Closing `PdfWeave` writes the final PDF index and flushes the stream.
+
+```java
+response.setContentType("application/pdf");
+response.setHeader("Content-Disposition", "inline; filename=\"review.pdf\"");
+try (PdfWeave pdf = PdfWeave.open(response.getOutputStream())) {
+    pdf.page(Page.a4().add(text("Ready")));
+}
+```
+
+## Run the examples
+
+| Example | Source | Output |
+| --- | --- | --- |
+| Full-bleed cover, dashboard, clickable contents, three departments | [AnnualReport.java](src/test/java/io/github/docweavekit/pdf/AnnualReport.java) · [report.scss](examples/report.scss) | [annual-report.pdf](examples/output/annual-report.pdf) |
+| Lazy rows, merged headers, page numbers | [Examples.ledger](src/test/java/io/github/docweavekit/pdf/Examples.java) | [ledger.pdf](examples/output/ledger.pdf) |
+| Table edges form a tree, SVG uses a gradient, shadow and references | [Examples.tree](src/test/java/io/github/docweavekit/pdf/Examples.java) · [badge.svg](examples/badge.svg) | [branches.pdf](examples/output/branches.pdf) |
+| Rich links, PDF, Excel and ZIP attachments | [Examples.attachments](src/test/java/io/github/docweavekit/pdf/Examples.java) | [attachments.pdf](examples/output/attachments.pdf) |
+| Local HTTP endpoint | [HttpExample.java](src/test/java/io/github/docweavekit/pdf/HttpExample.java) | [Local report](http://127.0.0.1:8080/report) while running |
+| 100,000 rows from an iterator | [LargeTable.java](src/test/java/io/github/docweavekit/pdf/LargeTable.java) | `target/large.pdf` |
+
+```sh
+mvn test
+java -Xmx64m -cp target/classes:target/test-classes io.github.docweavekit.pdf.LargeTable
+java -cp target/classes:target/test-classes io.github.docweavekit.pdf.HttpExample
+```
+
+Use `;` between classpath entries on Windows. The HTTP example runs until stopped. Download the attachment example and open it in a desktop viewer to try the actions.
+
+## Design limits
+
+- Each `page(...)` writes completed physical pages immediately. The PDF becomes complete on `close()`. Physical page references, glyph maps, destinations and cross-reference offsets grow with the document.
+- Put a lazy table directly in `Page.add` on a fixed page. Keep column groups, nested tables, individual paragraphs and rowspan groups small. These are measured in memory. A row group that cannot fit an empty page raises an error.
+- Use a registered font for Chinese. SVG is rasterized by Java2D. Both SVG and SCSS implement [documented subsets](docs/API.md#svg).
+- PDF attachments use `GoToE`. Excel and ZIP use file annotations. The reader controls opening or saving, and may block either. There are no launch actions or embedded scripts.
+
+See [API details and failure modes](docs/API.md) and [contributor guidance](docs/AI-GUIDE.md).
