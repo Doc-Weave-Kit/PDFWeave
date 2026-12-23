@@ -70,6 +70,8 @@ public final class Checks {
         stream();
         tables();
         graphics();
+        svgModes();
+        check(!report.contains("/Subtype /Image"), "report has only vector graphics");
         http();
         fonts();
         System.out.println("PdfWeave passed " + checks + " checks");
@@ -256,7 +258,7 @@ public final class Checks {
         reject(() -> svg("<!DOCTYPE svg><svg/>"));
         reject(() -> svg("<svg><use href='https://example.org/icon.svg'/></svg>"));
         reject(() -> svg("<svg><g id='a'><use href='#a'/></g></svg>"));
-        BufferedImage badge = svg(Paths.get("examples/badge.svg")).image;
+        BufferedImage badge = svg(Paths.get("examples/badge.svg")).rasterize().image;
         check(badge.getRGB(40, 80) != badge.getRGB(400, 80), "gradient");
         check((badge.getRGB(200, 151) >>> 24) > 0, "shadow");
         check((badge.getRGB(0, 0) >>> 24) == 0, "transparent");
@@ -321,5 +323,101 @@ public final class Checks {
             pdf.page(p);
         }
         check(load("fonts.pdf").contains("/ToUnicode"), "font mapping");
+    }
+
+    private static String svgDocument(Picture picture) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (PdfWeave pdf = PdfWeave.open(output)) {
+            pdf.page(Page.auto(320).margin(0).add(picture));
+        }
+        return validate(output.toByteArray());
+    }
+
+    private static void svgModes() throws Exception {
+        String vector = svgDocument(svg(Paths.get("examples/harbor.svg")));
+        check(
+                vector.contains("/Subtype /Form") && !vector.contains("/Subtype /Image"),
+                "native vector forms");
+        check(
+                vector.contains("/ShadingType 2")
+                        && vector.contains("/ShadingType 3")
+                        && vector.contains("/FunctionType 3"),
+                "native shading types");
+        check(
+                vector.contains("/Luminosity") && vector.contains("/Transparency"),
+                "soft masks and groups");
+        String shadow = svgDocument(svg(Paths.get("examples/badge.svg")));
+        check(
+                !shadow.contains("/Subtype /Image") && shadow.contains("/ExtGState"),
+                "vector shadow");
+        String raster = svgDocument(svg(Paths.get("examples/harbor.svg"), 2));
+        check(
+                raster.contains("/Subtype /Image /Width 1000 /Height 400")
+                        && !raster.contains("/ShadingType"),
+                "explicit file raster");
+        String icon =
+                "<svg viewBox='0 0 16 16'><path fill='#2080f0' d='M2 8a6 6 0 0112 0a6 6 0 01-12"
+                        + " 0'/></svg>";
+        check((svg(icon, 2).image.getRGB(16, 16) & 0xffffff) == 0x2080f0, "compact arc flags");
+        check(svg(icon).rasterize().image.getWidth() == 32, "raster default");
+        check(svg(icon).rasterize(3).image.getWidth() == 48, "raster scale");
+        check(
+                svgDocument(svg(icon.replace("16 16", "50000 50000"))).contains("/Subtype /Form"),
+                "large viewport stays vector");
+        reject(() -> svg(icon.replace("16 16", "50000 50000")).rasterize());
+        reject(() -> svg(icon).rasterize(0));
+        reject(() -> svg("<svg><image href='file:///no-image'/></svg>"));
+        reject(
+                () ->
+                        svg(
+                                "<svg><defs><linearGradient id='x' href='#x'/></defs><circle r='5'"
+                                        + " fill='url(#x)'/></svg>"));
+        String css =
+                "<svg viewBox='0 0 10 10'><style>#box { color:#ff0000 } .a {color:blue} g > rect.a"
+                        + " {fill:currentColor}</style><g><rect id='box' class='a' width='100%'"
+                        + " height='100%'/></g></svg>";
+        check(
+                svg(css, 1).image.getRGB(4, 4) == 0xffff0000,
+                "selector specificity and currentColor");
+        String repeat =
+                "<svg viewBox='0 0 100 20'><defs><linearGradient id='g' spreadMethod='reflect'"
+                    + " x2='25%'><stop stop-color='#fff'/><stop offset='1'"
+                    + " stop-color='#000'/></linearGradient></defs><rect width='100%' height='100%'"
+                    + " fill='url(#g)'/></svg>";
+        BufferedImage stripes = svg(repeat, 1).image;
+        check(
+                (stripes.getRGB(1, 5) & 255) > 220
+                        && (stripes.getRGB(25, 5) & 255) < 30
+                        && (stripes.getRGB(50, 5) & 255) > 220,
+                "reflected gradient");
+        check(svgDocument(svg(repeat)).contains("/FunctionType 3"), "gradient stitching");
+        String mask =
+                "<svg viewBox='0 0 10 10'><mask id='m' mask-type='alpha'><rect width='5'"
+                    + " height='10'/></mask><rect width='10' height='10' mask='url(#m)'/></svg>";
+        BufferedImage alpha = svg(mask, 4).image;
+        check(
+                (alpha.getRGB(4, 4) >>> 24) == 255 && (alpha.getRGB(32, 4) >>> 24) == 0,
+                "alpha mask pixels");
+        check(svgDocument(svg(mask)).contains("/S /Alpha"), "vector alpha mask");
+        Picture cached = svg(icon);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (PdfWeave pdf = PdfWeave.open(out)) {
+            pdf.page(Page.fixed(120, 120).cover(cached)).page(Page.auto(90).add(cached));
+        }
+        check(
+                validate(out.toByteArray()).split("/Subtype /Form", -1).length == 2,
+                "same form reused by cover and body");
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        ImageIO.write(alpha, "png", png);
+        String mixed =
+                "<svg viewBox='0 0 10 10'><image width='10' height='10'"
+                        + " href='data:image/png;base64,"
+                        + Base64.getEncoder().encodeToString(png.toByteArray())
+                        + "'/></svg>";
+        String mixedPdf = svgDocument(svg(mixed));
+        check(
+                mixedPdf.contains("/Subtype /Image") && mixedPdf.contains("/Subtype /Form"),
+                "embedded bitmap preserved");
+        check(load("svg-modes.pdf").contains("/Count 2 "), "comparison example");
     }
 }

@@ -205,8 +205,9 @@ Register related faces with `-Bold`, `-Oblique` or `-BoldOblique` suffixes. A mi
 | Factory or method | Behavior |
 | --- | --- |
 | `image(Path)`, `image(byte[])`, `image(BufferedImage)` | Reads through ImageIO or accepts an existing raster. PNG, JPEG, BMP and the first GIF frame are covered. Transparent pixels use a PDF soft mask. |
-| `svg(Path)`, `svg(String xml)` | UTF-8 file or inline markup, rendered at 2× by default. |
-| `svg(String xml, double scale)` | Sets raster density. Choose a higher scale before enlarging small icons. |
+| `svg(Path)`, `svg(String xml)` | UTF-8 file or markup. Produces a reusable vector PDF form by default. |
+| `svg(Path, double scale)`, `svg(String xml, double scale)` | Explicit bitmap mode. Scale is pixels per SVG viewport unit. |
+| `Picture.rasterize()`, `Picture.rasterize(double scale)` | Converts this SVG builder once to a bitmap at 2× or the requested scale, preserving display dimensions and classes. Calling on a bitmap throws IllegalStateException. |
 | `Picture.width(double)` | Sets display width and preserves aspect ratio. |
 | `Picture.size(double width, double height)` | Sets an explicit aspect ratio. Both dimensions shrink together if wider than the available space. |
 
@@ -214,19 +215,32 @@ A picture fills the available width by default. Reuse the same immutable image i
 
 ## SVG
 
-The Java2D renderer rasterizes SVG into a transparent image. PDF text overlay remains selectable. SVG text is part of the image and uses system fonts. The internal SVG styles are separate from the report stylesheet.
+```java
+Path file = Paths.get("examples/harbor.svg");
+Blocks.Picture vector = svg(file).width(240);
+Blocks.Picture bitmap = svg(file).rasterize(3).width(240);
+pdf.page(Page.auto(540).margin(20).add(columns(20, vector, bitmap)));
+```
+
+The default creates a PDF Form XObject. Reuse the same Picture in the body, a table and the cover to share a single resource. Filters do not automatically rasterize the whole SVG. Embedded source bitmaps remain bitmaps. Both renderers share geometry, styles and glyph outlines.
+
+The explicit calls `svg(xml, 2)` and `svg(xml).rasterize()` are equivalent. Scale controls source pixel density. Width and size control placement in PDF points. For a 500 × 200 viewport, `rasterize(3).width(240)` creates 1500 × 600 pixels displayed at 240 × 96 pt. Builders are mutable, so create two instances for a comparison.
+
+The [two-page example](../examples/output/svg-modes.pdf) uses [harbor.svg](../examples/harbor.svg) and [badge.svg](../examples/badge.svg). Compare the dashed route, lettering and shadow at high zoom. Page one is vector and page two is a 1× raster. [Source](../src/test/java/io/github/docweavekit/pdf/SvgComparison.java)
 
 | Area | Supported subset |
 | --- | --- |
-| Geometry | `viewBox`, numeric width and height, groups, rect with rounded corners, circle, ellipse, line, polygon, polyline, path, simple text |
-| Paths | Absolute and relative M L H V C S Q T A Z |
-| References | Local `defs`, `use href="#id"` and `xlink:href`, symbol contents. External resources and recursive references are rejected. |
-| Paint | fill, stroke, stroke width, cap, join, opacity, evenodd, simple element/class/ID rules, presentation attributes and inline declarations inside SVG |
-| Gradients | Local linear and centered radial gradients, at least two distinct stops, stop colors and opacity, object bounds by default. Use numeric coordinates for user space. |
-| Shadows | `feDropShadow` or a simplified blur, offset and flood shadow. Blur sigma capped at 32 output pixels. |
-| Transforms | translate, scale, rotate, matrix, skewX, skewY |
+| Viewport and geometry | Nested svg, viewBox, preserveAspectRatio alignment, meet, slice, none, percentage geometry, g, rect, circle, ellipse, line, polygon, polyline and path |
+| Paths and transforms | Absolute and relative M L H V C S Q T A Z, including compact arc flags. translate, scale, rotate, matrix, skewX and skewY |
+| References and markers | defs, symbol, use, href, xlink:href, marker-start/mid/end, auto and auto-start-reverse. References must use local IDs. |
+| Styling | Internal CSS and inline declarations, element, ID, compound class, descendant and child selectors, specificity, inherit, currentColor, HEX, RGB(A), HSL(A) and common named colors. Separate from report SCSS. |
+| Paint | Fill, stroke, evenodd, caps, joins, dashes and offsets, non-scaling strokes, group opacity and simple tiled patterns |
+| Gradients | Linear and focal radial gradients, multiple stops, stop opacity, linked gradients, gradientTransform, object bounds and user space. Linear gradients also support repeat and reflect. |
+| Compositing | clipPath, luminance and alpha masks, PDF transparency groups and soft masks. Inlined base64 PNG, JPEG, GIF and BMP data. |
+| Text | text, simple tspan, baselines, anchors, bold, italic and tracking. Outlines use fonts visible to the JDK. SVG text is not searchable. Use a separate PDF text component for copyable labels. |
+| Shadows and blur | feDropShadow, CSS drop-shadow and blur, simplified offset and blur combinations. Vector mode approximates soft edges with translucent contours. Plain vector blur uses the first paint as an approximation. Bitmap mode uses separable Gaussian convolution with sigma capped at 32 output pixels. |
 
-Use [badge.svg](../examples/badge.svg) as a working fixture. General filter graphs, embedded images, external styles, scripts, animation, clipping paths and masks are unsupported. Some unrecognized attributes are ignored. SVG output is limited to 16 million pixels, or 4 million for filtered or opacity layers. Supply trusted assets and limit input sizes before decoding.
+Complex filter graphs, multicolor blur, exact filter regions, rich text layout and some CSS properties may differ from browser rendering. Selecting raster mode does not add unsupported syntax. Scripts, animations, external assets and stylesheet imports are not executed. Unknown attributes may be ignored and unknown drawing elements usually raise errors. Use trusted assets and limit input sizes. A single raster is limited to 16 million pixels, isolated surfaces to 8 million pixels adjusted for nesting, and each pattern to 4,096 tiles. Vector viewports are independent of bitmap pixel limits.
 
 ## Attachments
 

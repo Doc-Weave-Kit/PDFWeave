@@ -170,13 +170,11 @@ public final class AnnualReport {
 
     static Picture arrow(boolean up) {
         String path = up ? "M2 13 L13 2 M4 2 H13 V11" : "M2 2 L13 13 M4 13 H13 V4";
-        return svg(
-                        "<svg viewBox='0 0 16 16'><path fill='none' stroke='"
-                                + (up ? "#007568" : "#c14926")
-                                + "' stroke-width='2.4' d='"
-                                + path
-                                + "'/></svg>",
-                        4)
+        return svg("<svg viewBox='0 0 16 16'><path fill='none' stroke='"
+                        + (up ? "#007568" : "#c14926")
+                        + "' stroke-width='2.4' d='"
+                        + path
+                        + "'/></svg>")
                 .width(12);
     }
 

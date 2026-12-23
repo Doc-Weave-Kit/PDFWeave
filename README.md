@@ -70,6 +70,7 @@ try (PdfWeave pdf = PdfWeave.open(response.getOutputStream())) {
 
 | Example | Source | Output |
 | --- | --- | --- |
+| Vector and raster comparison, gradients, masks and reuse | [SvgComparison.java](src/test/java/io/github/docweavekit/pdf/SvgComparison.java) · [harbor.svg](examples/harbor.svg) | [svg-modes.pdf](examples/output/svg-modes.pdf) |
 | Full-bleed cover, dashboard, clickable contents, three departments | [AnnualReport.java](src/test/java/io/github/docweavekit/pdf/AnnualReport.java) · [report.scss](examples/report.scss) | [annual-report.pdf](examples/output/annual-report.pdf) |
 | Lazy rows, merged headers, page numbers | [Examples.ledger](src/test/java/io/github/docweavekit/pdf/Examples.java) | [ledger.pdf](examples/output/ledger.pdf) |
 | Table edges form a tree, SVG uses a gradient, shadow and references | [Examples.tree](src/test/java/io/github/docweavekit/pdf/Examples.java) · [badge.svg](examples/badge.svg) | [branches.pdf](examples/output/branches.pdf) |
@@ -89,7 +90,7 @@ Use `;` between classpath entries on Windows. The HTTP example runs until stoppe
 
 - Each `page(...)` writes completed physical pages immediately. The PDF becomes complete on `close()`. Physical page references, glyph maps, destinations and cross-reference offsets grow with the document.
 - Put a lazy table directly in `Page.add` on a fixed page. Keep column groups, nested tables, individual paragraphs and rowspan groups small. These are measured in memory. A row group that cannot fit an empty page raises an error.
-- Use a registered font for Chinese. SVG is rasterized by Java2D. Both SVG and SCSS implement [documented subsets](docs/API.md#svg).
+- Use a registered font for Chinese. SVG defaults to vector PDF forms. Call `svg(file).rasterize(2)` to request a bitmap. Both SVG and SCSS implement [documented subsets](docs/API.md#svg).
 - PDF attachments use `GoToE`. Excel and ZIP use file annotations. The reader controls opening or saving, and may block either. There are no launch actions or embedded scripts.
 
 See [API details and failure modes](docs/API.md) and [contributor guidance](docs/AI-GUIDE.md).

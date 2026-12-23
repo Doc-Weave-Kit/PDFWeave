@@ -17,6 +17,7 @@ public final class PdfWeave implements AutoCloseable {
     final Map<String, Integer> files = new TreeMap<>();
     final Map<String, Integer> anchors = new TreeMap<>();
     final Set<String> jumps = new LinkedHashSet<>();
+    final Map<Svg, Integer> vectors = new WeakHashMap<>();
     final Map<BufferedImage, Integer> images = new WeakHashMap<>();
     private final Map<String, String> info = new LinkedHashMap<>();
     private final OutputStream owned;

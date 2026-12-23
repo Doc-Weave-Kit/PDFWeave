@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="500" height="200" viewBox="0 0 500 200">
+  <style>
+    .sky { fill: url(#sunset) }
+    .route > path.track { fill:none; stroke:currentColor; stroke-width:2; stroke-dasharray:6 5; stroke-linecap:round; marker-end:url(#tip) }
+    .legend { font-family: 'DejaVu Sans', sans-serif; fill:white; font-size:13px; font-weight:700; }
+    .legend tspan { fill:#a5f6dd; font-weight:400; }
+  </style>
+  <defs>
+    <linearGradient id="tones">
+      <stop stop-color="#09283f"/><stop offset=".52" stop-color="#145571"/><stop offset="1" stop-color="#00a994"/>
+    </linearGradient>
+    <linearGradient id="sunset" xlink:href="#tones" gradientTransform="rotate(12 .5 .5)"/>
+    <radialGradient id="sun" fx=".32" fy=".25">
+      <stop stop-color="#fff7cb"/><stop offset="1" stop-color="#ffab63"/>
+    </radialGradient>
+    <linearGradient id="foam" x2="0%" y2="100%">
+      <stop stop-color="#91f9df" stop-opacity="0.83"/><stop offset="1" stop-color="#91f9df" stop-opacity="0.04"/>
+    </linearGradient>
+    <linearGradient id="fade">
+      <stop stop-color="black"/><stop offset="1" stop-color="white"/>
+    </linearGradient>
+    <mask id="haze"><rect width="500" height="200" fill="url(#fade)"/></mask>
+    <clipPath id="frame"><rect x="6" y="6" width="488" height="188" rx="18"/></clipPath>
+    <symbol id="peak" viewBox="0 0 100 80">
+      <path d="M0 80 50 0 100 80Z" fill="currentColor"/>
+      <path d="M32 29 50 0 70 32 52 22 44 30 39 24Z" fill="#d9f7e8"/>
+    </symbol>
+    <marker id="tip" orient="auto" refX="7" refY="4" markerWidth="6" markerHeight="6" viewBox="0 0 8 8">
+      <path d="M0 0 8 4 0 8 2 4Z" fill="white"/>
+    </marker>
+    <pattern id="dots" patternUnits="userSpaceOnUse" width="12" height="12">
+      <circle cx="3" cy="3" r="1" fill="white"/>
+    </pattern>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect class="sky" width="100%" height="100%"/>
+    <circle cx="382" cy="75" r="42" fill="url(#sun)"/>
+    <rect x="8" y="8" width="490" height="54" fill="url(#dots)" opacity=".20" mask="url(#haze)"/>
+    <g opacity=".88">
+      <use xlink:href="#peak" x="195" y="43" width="150" height="120" color="#218f8d"/>
+      <use xlink:href="#peak" x="295" y="69" width="120" height="96" color="#163d5a"/>
+      <use xlink:href="#peak" x="375" y="47" width="170" height="136" color="#0d4d62"/>
+    </g>
+    <path d="M0 134 Q95 96 220 135 T500 112 V205 H0Z" fill="#0b3d52"/>
+    <path d="M0 143 Q130 112 266 149 T500 126 V208 H0Z" fill="url(#foam)"/>
+    <g class="route" color="#fff">
+      <path class="track" d="M42 97 C90 62 141 125 187 86 L210 70"/>
+    </g>
+    <circle cx="42" cy="97" r="5" fill="#ffb775" stroke="white" stroke-width="2"/>
+    <text x="31" y="43" class="legend">NORTH PASS<tspan x="31" dy="18">Route 04</tspan></text>
+  </g>
+</svg>

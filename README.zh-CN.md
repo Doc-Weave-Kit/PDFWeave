@@ -59,6 +59,7 @@ public class Review {
 
 | 功能 | 源码 | 生成结果 |
 | --- | --- | --- |
+| 矢量和位图对照、渐变、透明蒙版与复用 | [SvgComparison.java](src/test/java/io/github/docweavekit/pdf/SvgComparison.java) · [harbor.svg](examples/harbor.svg) | [svg-modes.pdf](examples/output/svg-modes.pdf) |
 | 全图封面、浮动标题、双栏汇总、12 个月趋势、可点击目录和三个部门的三栏明细 | [AnnualReport.java](src/test/java/io/github/docweavekit/pdf/AnnualReport.java) · [外部样式](examples/report.scss) | [annual-report.pdf](examples/output/annual-report.pdf) |
 | 迭代器读取、跨行跨列表头、自动分页、页码 | [Examples.ledger](src/test/java/io/github/docweavekit/pdf/Examples.java) | [ledger.pdf](examples/output/ledger.pdf) |
 | 用单元格边框画树，SVG 渐变、阴影和复用 | [Examples.tree](src/test/java/io/github/docweavekit/pdf/Examples.java) · [SVG](examples/badge.svg) | [branches.pdf](examples/output/branches.pdf) |
@@ -78,5 +79,5 @@ Windows 下把 classpath 分隔符改为分号。HTTP 示例启动后持续运�
 
 - 每个物理页完成后就写出，关闭文档时写入字体、页面树、跳转目标和交叉引用。页引用、对象偏移和字形映射仍会随文档增长。
 - 长表用固定页并直接传入 `Page.add`，数据通过 `rows` 延迟读取。并排栏、嵌套表格、单个段落和跨行组都要整体测量。单组过高会抛错。
-- SCSS 和 SVG 都有明确的[支持范围](docs/API.zh-CN.md)。SVG 会栅格化。中文需要注册相应字体。
+- SCSS 和 SVG 都有明确的[支持范围](docs/API.zh-CN.md)。SVG 默认保留矢量，调用 `svg(file).rasterize(2)` 可显式转为位图。中文需要注册相应字体。
 - 内嵌 PDF 使用 `GoToE`。Excel 和 ZIP 使用文件附件批注。阅读器可能要求确认、另存或阻止打开。请下载示例后用桌面阅读器测试。

@@ -31,6 +31,17 @@ final class SvgPath {
         return Double.parseDouble(tokens.get(pos++));
     }
 
+    // Arc flags can be adjacent to each other and the following coordinate.
+    private boolean flag() {
+        if (pos >= tokens.size()) throw new IllegalArgumentException("Missing arc flag");
+        String token = tokens.get(pos);
+        char c = token.charAt(0);
+        if (c != '0' && c != '1') throw new IllegalArgumentException("Invalid arc flag");
+        if (token.length() == 1) pos++;
+        else tokens.set(pos, token.substring(1));
+        return c == '1';
+    }
+
     Path2D read() {
         char op = 0, prev = 0;
         while (pos < tokens.size()) {
@@ -88,8 +99,8 @@ final class SvgPath {
                             Math.abs(arg()),
                             Math.abs(arg()),
                             Math.toRadians(arg()),
-                            arg() != 0,
-                            arg() != 0,
+                            flag(),
+                            flag(),
                             a + arg(),
                             b + arg());
                     break;

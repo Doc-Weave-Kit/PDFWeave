@@ -362,25 +362,62 @@ public final class Blocks {
         return new Picture(Objects.requireNonNull(img));
     }
 
+    /** Keep the SVG as a PDF vector form. The SVG may contain its own bitmap images. */
     public static Picture svg(String xml) {
-        return image(Svg.render(xml, 2));
+        return new Picture(Svg.parse(xml));
     }
 
+    /** Explicit bitmap mode. Scale is measured in pixels per SVG viewport unit. */
     public static Picture svg(String xml, double scale) {
-        return image(Svg.render(xml, positive(scale)));
+        return svg(xml).rasterize(scale);
     }
 
     public static Picture svg(Path path) throws IOException {
         return svg(new String(Files.readAllBytes(path), StandardCharsets.UTF_8));
     }
 
+    /** Explicit bitmap mode at the requested pixels per SVG viewport unit. */
+    public static Picture svg(Path path, double scale) throws IOException {
+        return svg(path).rasterize(scale);
+    }
+
     public static final class Picture extends Block<Picture> {
-        final BufferedImage image;
+        BufferedImage image;
+        Svg svg;
+        final double aspectRatio;
         double width, height;
 
         Picture(BufferedImage image) {
             super("image");
             this.image = image;
+            aspectRatio = (double) image.getHeight() / image.getWidth();
+        }
+
+        Picture(Svg svg) {
+            super("image");
+            this.svg = svg;
+            aspectRatio = svg.height / svg.width;
+        }
+
+        /** Rasterize the SVG once, keeping display size, classes and positioning. */
+        public Picture rasterize(double scale) {
+            if (svg == null) throw new IllegalStateException("Picture is already a bitmap");
+            image = new SvgRaster(svg, positive(scale)).render(svg.root);
+            svg = null;
+            return this;
+        }
+
+        public Picture rasterize() {
+            return rasterize(2);
+        }
+
+        double ratio() {
+            return aspectRatio;
+        }
+
+        void paint(Canvas c, double x, double y, double w, double h) {
+            if (svg == null) c.image(image, x, y, w, h);
+            else c.vector(svg, x, y, w, h);
         }
 
         public Picture width(double w) {
@@ -397,16 +434,12 @@ public final class Blocks {
 
         Box content(PdfWeave pdf, Style s, double w) {
             double actual = width == 0 ? w : Math.min(w, width);
-            double h =
-                    actual
-                            * (height == 0
-                                    ? (double) image.getHeight() / image.getWidth()
-                                    : height / width);
+            double h = actual * (height == 0 ? ratio() : height / width);
             double dx =
                     s.align.equals("center")
                             ? (w - actual) / 2
                             : s.align.equals("right") ? w - actual : 0;
-            return new Box(h, (c, x, y) -> c.image(image, x + dx, y, actual, h));
+            return new Box(h, (c, x, y) -> paint(c, x + dx, y, actual, h));
         }
     }
 

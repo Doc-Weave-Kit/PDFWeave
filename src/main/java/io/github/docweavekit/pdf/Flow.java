@@ -77,10 +77,8 @@ final class Flow {
         Canvas c = new Canvas(pdf, h);
         c.fill(root.bg, 0, 0, page.width, h);
         if (page.cover != null) {
-            java.awt.image.BufferedImage img = page.cover.image;
-            double scale = Math.max(page.width / img.getWidth(), h / img.getHeight());
-            double iw = img.getWidth() * scale, ih = img.getHeight() * scale;
-            c.image(img, (page.width - iw) / 2, (h - ih) / 2, iw, ih);
+            double iw = Math.max(page.width, h / page.cover.ratio()), ih = iw * page.cover.ratio();
+            page.cover.paint(c, (page.width - iw) / 2, (h - ih) / 2, iw, ih);
         }
         if (header != null) header.draw(c, page.margin, page.margin);
         Box.stack(boxes, page.gap).draw(c, page.margin, top);

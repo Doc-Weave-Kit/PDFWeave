@@ -206,8 +206,9 @@ pdf.page(Page.auto(520).add(rich().bold("Trend  ").span("月度趋势", "han")))
 | 方法 | 行为 |
 | --- | --- |
 | `image(Path)`、`image(byte[])`、`image(BufferedImage)` | 通过 ImageIO 解码，或直接使用已有位图。覆盖 PNG、JPEG、BMP 和 GIF 首帧。透明通道使用软蒙版。 |
-| `svg(Path)`、`svg(String xml)` | UTF-8 文件或内联 SVG，默认 2 倍栅格化。 |
-| `svg(String xml, double scale)` | 指定栅格化倍率，小图标放大时可提高倍率。 |
+| `svg(Path)`、`svg(String xml)` | UTF-8 文件或 SVG 源码。默认生成可复用的 PDF 矢量表单。 |
+| `svg(Path, double scale)`、`svg(String xml, double scale)` | 显式栅格化，倍率表示一个 SVG 视口单位对应的像素数。 |
+| `Picture.rasterize()`、`Picture.rasterize(double scale)` | 将当前 SVG 对象一次性改为位图，默认 2 倍。保留显示尺寸和样式。对位图再次调用会抛出 IllegalStateException。 |
 | `Picture.width(double)` | 设置显示宽度并保留原始比例。 |
 | `Picture.size(double width, double height)` | 指定宽高比例，超出可用宽度时一起缩小。 |
 
@@ -215,19 +216,32 @@ pdf.page(Page.auto(520).add(rich().bold("Trend  ").span("月度趋势", "han")))
 
 ## SVG
 
-通过 Java2D 渲染透明位图。浮在图片上的 PDF 文本可选择，SVG 内文字使用系统字体并成为图片的一部分。SVG 内部 CSS 与报表 SCSS 独立。
+```java
+Path file = Paths.get("examples/harbor.svg");
+Blocks.Picture vector = svg(file).width(240);
+Blocks.Picture bitmap = svg(file).rasterize(3).width(240);
+pdf.page(Page.auto(540).margin(20).add(columns(20, vector, bitmap)));
+```
 
-| 功能 | 范围 |
+默认输出 PDF Form XObject。同一 Picture 可在正文、表格和封面中复用，文档只写入一份矢量资源。单参数工厂不会因为滤镜而自动将整图转为位图。源 SVG 中的 PNG、JPEG 等嵌入图片会保留位图性质。两种模式共用解析、字形、几何和样式实现。
+
+显式调用 `svg(xml, 2)` 与 `svg(xml).rasterize()` 等价。倍率控制源像素密度，`width` 和 `size` 控制 PDF 中的显示尺寸。例如 500 × 200 的 SVG 调用 `rasterize(3).width(240)`，得到 1500 × 600 像素的图片，显示为 240 × 96 点。构建器可变，如需对照请分别创建两个对象。
+
+[两页示例](../examples/output/svg-modes.pdf) 使用 [harbor.svg](../examples/harbor.svg) 和 [badge.svg](../examples/badge.svg)。第一页为矢量，第二页为 1 倍栅格。放大查看虚线、文字和阴影。[示例源码](../src/test/java/io/github/docweavekit/pdf/SvgComparison.java)
+
+| 功能 | 支持范围 |
 | --- | --- |
-| 几何 | viewBox、数值宽高、分组、圆角矩形、圆、椭圆、线、多边形、折线、路径、简单文字 |
-| 路径 | 绝对和相对的 M L H V C S Q T A Z |
-| 引用 | 本地 defs、`use href="#id"`、xlink:href、symbol 内容。拒绝外部引用和循环引用。 |
-| 绘制 | 填充、描边、线宽、端点、连接、透明度、evenodd、简单元素、类和 ID 规则、SVG 内部 style 声明 |
-| 渐变 | 线性或中心径向渐变，至少两个不同位置的色标，支持颜色及透明度。默认以对象边界为基准，用户空间使用数值坐标。 |
-| 阴影 | feDropShadow，或模糊、偏移、填色的简化阴影组合。模糊标准差上限为输出图像的 32 像素。 |
-| 变换 | translate、scale、rotate、matrix、skewX、skewY |
+| 视口和几何 | 嵌套 SVG、viewBox、preserveAspectRatio 对齐、meet、slice、none、百分比几何、g、rect、circle、ellipse、line、polygon、polyline 和 path |
+| 路径与变换 | 相对和绝对 M L H V C S Q T A Z，包括紧凑圆弧标志。translate、scale、rotate、matrix、skewX、skewY |
+| 引用和标记 | defs、symbol、use、href、xlink:href、marker-start/mid/end、auto 和 auto-start-reverse。引用必须指向本文档 ID。 |
+| 样式 | SVG 内部 CSS、行内声明、元素、ID、组合类、后代及子选择器、优先级、inherit、currentColor、HEX、RGB(A)、HSL(A)、常用颜色名。与报表 SCSS 独立。 |
+| 绘制 | 填充与描边、evenodd、端点与连接、虚线及偏移、非缩放描边、组透明度、简单图案平铺 |
+| 渐变 | 线性和焦点径向渐变、多色标和色标透明度、渐变引用、gradientTransform、对象边界及用户空间。线性渐变额外支持 repeat 和 reflect。 |
+| 合成 | clipPath、亮度或透明度 mask、PDF 透明度组和软蒙版。支持本地 base64 PNG、JPEG、GIF 和 BMP。 |
+| 文字 | text、简单 tspan、基线、锚点、粗斜体和字距。使用 JDK 可见的系统字体生成轮廓。SVG 文字不可搜索，需要复制的内容请使用独立的 PDF 文本组件。 |
+| 阴影与模糊 | feDropShadow、CSS drop-shadow 和 blur、简化的偏移与模糊组合。矢量模式用透明轮廓逼近柔边，普通模糊按首个绘制颜色近似。栅格模式使用分离高斯卷积，标准差上限 32 输出像素。 |
 
-参考 [badge.svg](../examples/badge.svg)。不支持任意滤镜图、嵌入图片、外部样式、脚本、动画、裁切路径和蒙版。部分未知属性会被忽略。单图上限为 1,600 万像素，带滤镜或透明度图层的上限为 400 万像素。使用可信资源，并在解码前限制输入大小。
+复杂滤镜图、多色模糊、精确滤镜范围、复杂文本排版和部分 CSS 属性可能与浏览器有差异。栅格化无法补全未实现的 SVG 语法。脚本、动画、外部资源和样式导入不执行。未知属性可能被忽略，未知绘制元素通常报错。使用可信素材，限制输入大小。单张栅格图最多 1,600 万像素，隔离图层按深度限制为 800 万像素，单个图案最多展开 4,096 个单元。矢量视口不受位图像素限制。
 
 ## 附件
 

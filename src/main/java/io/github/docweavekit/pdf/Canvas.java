@@ -132,7 +132,22 @@ final class Canvas {
                 "q " + n(w) + " 0 0 " + n(h) + " " + point(x, y + h) + " cm /I" + id + " Do Q\n");
     }
 
-    private int embed(BufferedImage img) {
+    void vector(Svg svg, double x, double y, double w, double h) {
+        int id = pdf.vectors.computeIfAbsent(svg, asset -> new SvgPdf(this, asset).write(asset));
+        images.add(id);
+        ops.append(
+                "q "
+                        + SvgPdf.number(w / svg.width)
+                        + " 0 0 "
+                        + SvgPdf.number(-h / svg.height)
+                        + " "
+                        + point(x, y)
+                        + " cm /I"
+                        + id
+                        + " Do Q\n");
+    }
+
+    int embed(BufferedImage img) {
         int w = img.getWidth(), h = img.getHeight(), len = Math.multiplyExact(w, h);
         byte[] rgb = new byte[Math.multiplyExact(len, 3)],
                 alpha = img.getColorModel().hasAlpha() ? new byte[len] : null;

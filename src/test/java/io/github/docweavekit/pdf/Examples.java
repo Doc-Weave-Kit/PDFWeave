@@ -12,6 +12,7 @@ public final class Examples {
     public static void main(String[] args) throws Exception {
         Path dir = Files.createDirectories(Paths.get("target/examples"));
         AnnualReport.main(args);
+        SvgComparison.main(args);
         try (OutputStream stream = Files.newOutputStream(dir.resolve("ledger.pdf"))) {
             ledger(stream, 68);
         }
