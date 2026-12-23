@@ -123,8 +123,16 @@ final class Styles {
             s.size = parent.size;
             s.leading = parent.leading;
             s.align = parent.align;
+            s.wrap = parent.wrap;
+            s.lineGap = parent.lineGap;
+        }
+        if (element.equals("node")) {
+            s.align = "center";
+            Arrays.fill(s.pad, 8);
+            s.bg = new Color(0xeaf3fa);
         }
         if (element.equals("td") || element.equals("th")) {
+            s.vertical = "baseline";
             Arrays.fill(s.pad, 5);
             if (element.equals("th")) s.bold = true;
         }
@@ -184,7 +192,20 @@ final class Styles {
         Tag tag;
         String family = "Helvetica", align = "left", vertical = "middle";
         double size = 11, leading = 1.35, min;
-        boolean bold, italic;
+        boolean bold, italic, wrap = true;
+        double minWidth, maxWidth, radius, lineGap, dx, dy;
+        Map<String, String> options;
+
+        void option(String key, String value) {
+            if (options == null) options = new LinkedHashMap<>();
+            options.remove(key);
+            options.put(key, value);
+        }
+
+        String optionOr(String key, String fallback) {
+            return options == null ? fallback : options.getOrDefault(key, fallback);
+        }
+
         Color color = new Color(0x182c40), bg;
         final double[] pad = new double[4];
         final Stroke[] edge = new Stroke[4];
@@ -218,6 +239,48 @@ final class Styles {
                 case "background-color":
                     bg = color(v);
                     break;
+                case "line-gap":
+                    lineGap = length(v);
+                    break;
+                case "white-space":
+                    if (!v.matches("normal|nowrap")) throw new IllegalArgumentException(v);
+                    wrap = !v.equals("nowrap");
+                    break;
+                case "min-width":
+                    minWidth = length(v);
+                    break;
+                case "max-width":
+                    maxWidth = Blocks.positive(length(v));
+                    break;
+                case "border-radius":
+                    radius = length(v);
+                    break;
+                case "tree-align":
+                case "node-align":
+                case "level-align":
+                case "tree-direction":
+                case "level-gap":
+                case "sibling-gap":
+                case "node-width":
+                case "min-node-height":
+                    Tree.validateOption(k, v);
+                    option(k, v);
+                    break;
+                case "line-type":
+                case "stroke":
+                case "stroke-width":
+                case "stroke-radius":
+                case "stroke-dasharray":
+                case "arrow-start":
+                case "arrow-end":
+                case "arrow-size":
+                case "arrow-color":
+                case "arrow-gap":
+                case "arrow-length":
+                case "arrow-width":
+                    new Connector().property(k, v);
+                    option(k, v);
+                    break;
                 case "min-height":
                     min = length(v);
                     break;
@@ -226,7 +289,8 @@ final class Styles {
                     align = v;
                     break;
                 case "vertical-align":
-                    if (!v.matches("top|middle|bottom")) throw new IllegalArgumentException(v);
+                    if (!v.matches("top|middle|bottom|baseline"))
+                        throw new IllegalArgumentException(v);
                     vertical = v;
                     break;
                 case "padding":

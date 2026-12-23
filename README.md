@@ -66,10 +66,31 @@ try (PdfWeave pdf = PdfWeave.open(response.getOutputStream())) {
 }
 ```
 
+## Trees and mixed column widths
+
+Trees default to centered nodes sized to their content. Fixed widths include padding. `gap(4)` adds 4 pt between adjacent lines. `offsetY(0.5)` moves the painted content down half a point while preserving the measured baseline and row height.
+
+```java
+Tree status = tree(node("Findings",
+    node("Within SLA").autoWidth().noWrap().padding(6, 12),
+    node("Assign a service owner and set a due date")
+        .width(120).wrap(true).padding(6, 10).paddingTop(8)))
+    .connector(c -> c.orthogonal().radius(8).width(1.5)
+        .color("#08786b").arrow(Connector.Arrow.TRIANGLE).arrowSize(9));
+
+Table detail = table(fixed(80), percent(20), auto())
+    .widthPercent(90).center().padding(6).cellPadding(5, 8)
+    .header("Service", "Open", "Action")
+    .row(cell("North"), cell("12").offsetY(0.5),
+         cell(text("Check logs\nRetest").gap(4)));
+pdf.page(Page.auto(540).add(status, detail));
+```
+
 ## Run the examples
 
 | Example | Source | Output |
 | --- | --- | --- |
+| Tree layout, six connector examples, column sizing, baselines and gaps | [LayoutExamples.java](src/test/java/io/github/docweavekit/pdf/LayoutExamples.java) · [layout.scss](examples/layout.scss) | [layout.pdf](examples/output/layout.pdf) |
 | Vector and raster comparison, gradients, masks and reuse | [SvgComparison.java](src/test/java/io/github/docweavekit/pdf/SvgComparison.java) · [harbor.svg](examples/harbor.svg) | [svg-modes.pdf](examples/output/svg-modes.pdf) |
 | Full-bleed cover, dashboard, clickable contents, three departments | [AnnualReport.java](src/test/java/io/github/docweavekit/pdf/AnnualReport.java) · [report.scss](examples/report.scss) | [annual-report.pdf](examples/output/annual-report.pdf) |
 | Lazy rows, merged headers, page numbers | [Examples.ledger](src/test/java/io/github/docweavekit/pdf/Examples.java) | [ledger.pdf](examples/output/ledger.pdf) |
@@ -80,6 +101,7 @@ try (PdfWeave pdf = PdfWeave.open(response.getOutputStream())) {
 
 ```sh
 mvn test
+java -cp target/classes:target/test-classes io.github.docweavekit.pdf.LayoutExamples
 java -Xmx64m -cp target/classes:target/test-classes io.github.docweavekit.pdf.LargeTable
 java -cp target/classes:target/test-classes io.github.docweavekit.pdf.HttpExample
 ```

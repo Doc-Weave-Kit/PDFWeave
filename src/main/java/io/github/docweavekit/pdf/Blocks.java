@@ -27,7 +27,51 @@ public final class Blocks {
         return positive(v);
     }
 
-    public abstract static class Block<B extends Block<B>> implements Component {
+    static double finite(double v) {
+        if (!Double.isFinite(v)) throw new IllegalArgumentException("Non-finite offset");
+        return v;
+    }
+
+    public static Column fixed(double points) {
+        return new Column(Column.Unit.POINTS, points);
+    }
+
+    public static Column percent(double pct) {
+        return new Column(Column.Unit.PERCENT, pct);
+    }
+
+    public static Column auto() {
+        return new Column(Column.Unit.AUTO, 0);
+    }
+
+    public static Table table(Column[] columns) {
+        return new Table(columns);
+    }
+
+    public static Table table(Column first, Column... more) {
+        Column[] columns = new Column[more.length + 1];
+        columns[0] = first;
+        System.arraycopy(more, 0, columns, 1, more.length);
+        return new Table(columns);
+    }
+
+    public static Tree tree(Tree.Node root) {
+        return new Tree(root);
+    }
+
+    public static Tree.Node node(String value, Tree.Node... children) {
+        return node(text(value), children);
+    }
+
+    public static Tree.Node node(String label, Number count, Tree.Node... children) {
+        return node(stack(3, text(label), rich().bold(count.toString())), children);
+    }
+
+    public static Tree.Node node(Component component, Tree.Node... children) {
+        return new Tree.Node(component, children);
+    }
+
+    public abstract static class Block<B extends Block<B>> extends Padded<B> implements Component {
         final String element;
         String classes = "";
 
@@ -45,8 +89,14 @@ public final class Blocks {
             return this;
         }
 
-        final Box measure(PdfWeave pdf, Style parent, double width) {
+        Style style(PdfWeave pdf, Style parent) {
             Style s = pdf.styles.resolve(parent, element, classes);
+            applyPadding(s);
+            return s;
+        }
+
+        Box measure(PdfWeave pdf, Style parent, double width) {
+            Style s = style(pdf, parent);
             return content(pdf, s, s.inner(width)).wrap(s, width);
         }
 
@@ -54,6 +104,30 @@ public final class Blocks {
 
         void flow(Flow flow) {
             flow.add(measure(flow.pdf, flow.root, flow.width));
+        }
+    }
+
+    /** A translation affects painting and link targets, never layout measurements. */
+    public abstract static class Visual<B extends Visual<B>> extends Block<B> {
+        double dx, dy;
+
+        Visual(String element) {
+            super(element);
+        }
+
+        @SuppressWarnings("unchecked")
+        public final B offset(double x, double y) {
+            dx = finite(x);
+            dy = finite(y);
+            return (B) this;
+        }
+
+        public final B offsetX(double x) {
+            return offset(x, dy);
+        }
+
+        public final B offsetY(double y) {
+            return offset(dx, y);
         }
     }
 
@@ -65,11 +139,50 @@ public final class Blocks {
         return new Text();
     }
 
-    public static final class Text extends Block<Text> {
+    public static final class Text extends Visual<Text> {
         final List<Run> runs = new ArrayList<>();
 
         Text() {
             super("text");
+        }
+
+        private Double lineGap;
+        private Boolean wrap;
+
+        public Text gap(double value) {
+            lineGap = nonnegative(value);
+            return this;
+        }
+
+        public Text wrap(boolean enabled) {
+            wrap = enabled;
+            return this;
+        }
+
+        public Text noWrap() {
+            return wrap(false);
+        }
+
+        public Text span(String value, String classes, double x, double y) {
+            runs.add(new Run(value, classes, null, finite(x), finite(y)));
+            return this;
+        }
+
+        /** Adjust only the last run, including its link and underline. */
+        public Text runOffset(double x, double y) {
+            if (runs.isEmpty()) throw new IllegalStateException("Add a run first");
+            int i = runs.size() - 1;
+            Run r = runs.get(i);
+            runs.set(i, new Run(r.value, r.css, r.action, finite(x), finite(y)));
+            return this;
+        }
+
+        @Override
+        Style style(PdfWeave pdf, Style parent) {
+            Style s = super.style(pdf, parent);
+            if (lineGap != null) s.lineGap = lineGap;
+            if (wrap != null) s.wrap = wrap;
+            return s;
         }
 
         public Text add(String value) {
@@ -113,28 +226,58 @@ public final class Blocks {
         }
 
         Box content(PdfWeave pdf, Style s, double w) {
-            return Box.stack(lines(pdf, s, w), 0);
+            return Box.stack(lines(pdf, s, w), s.lineGap).shift(dx, dy);
         }
 
         @Override
         void flow(Flow f) {
-            Style s = f.pdf.styles.resolve(f.root, element, classes);
+            Style s = style(f.pdf, f.root);
             List<Box> lines = lines(f.pdf, s, s.inner(f.width));
             int start = 0;
             while (start < lines.size()) {
                 int end = start;
-                double h = 0;
-                while (end < lines.size()
-                        && s.height(h + lines.get(end).h) <= f.remaining() + 0.001)
-                    h += lines.get(end++).h;
+                double height = 0;
+                while (end < lines.size()) {
+                    double next = height + (end == start ? 0 : s.lineGap) + lines.get(end).h;
+                    if (s.height(next) > f.remaining() + .001) break;
+                    height = next;
+                    end++;
+                }
                 if (end == start) {
                     f.next();
                     continue;
                 }
-                f.add(Box.stack(lines.subList(start, end), 0).wrap(s, f.width));
+                f.add(
+                        Box.stack(lines.subList(start, end), s.lineGap)
+                                .shift(dx, dy)
+                                .wrap(s, f.width));
                 start = end;
                 if (start < lines.size()) f.next();
             }
+        }
+
+        /** Unwrapped advance and widest glyph, measured using the same metrics as painting. */
+        double[] intrinsic(PdfWeave pdf, Style s) {
+            double width = 0, line = 0, min = 0;
+            for (Run r : runs) {
+                Style st = pdf.styles.resolve(s, "span", r.css);
+                Fonts.Face face = pdf.fonts.get(st.family, st.bold, st.italic);
+                String value = r.normalized();
+                for (int i = 0; i < value.length(); ) {
+                    int cp = value.codePointAt(i);
+                    i += Character.charCount(cp);
+                    if (cp == 10) {
+                        width = Math.max(width, line);
+                        line = 0;
+                        continue;
+                    }
+                    double w = face.glyph(cp, pdf.out).width * st.size / 1000;
+                    line += w;
+                    min = Math.max(min, w);
+                }
+            }
+            width = Math.max(width, line);
+            return new double[] {s.wrap ? min : width, width};
         }
 
         private List<Box> lines(PdfWeave pdf, Style s, double width) {
@@ -145,8 +288,9 @@ public final class Blocks {
             for (Run r : runs) {
                 Style st = pdf.styles.resolve(s, "span", r.css);
                 Fonts.Face face = pdf.fonts.get(st.family, st.bold, st.italic);
-                String value =
-                        r.value.replace("\r\n", "\n").replace('\r', '\n').replace("\t", "    ");
+                String value = r.normalized();
+                st.dx = r.dx;
+                st.dy = r.dy;
                 for (int pos = 0; pos < value.length(); ) {
                     int cp = value.codePointAt(pos);
                     pos += Character.charCount(cp);
@@ -164,6 +308,9 @@ public final class Blocks {
                             || cp >= 0x2e80
                             || value.charAt(pos) == ' '
                             || value.charAt(pos) == '\n') {
+                        if (!s.wrap && line.width + wordWidth > width + .001)
+                            throw new IllegalArgumentException(
+                                    "Unwrapped text exceeds available width " + width);
                         if (line.width + wordWidth > width + .001 && line.width > 0 && cp != 32) {
                             result.add(line.box(width));
                             line = new Line(s);
@@ -192,8 +339,19 @@ public final class Blocks {
 
     private static final class Run {
         final String value, css, action;
+        final double dx, dy;
+
+        String normalized() {
+            return value.replace("\r\n", "\n").replace('\r', '\n').replace("\t", "    ");
+        }
 
         Run(String value, String css, String action) {
+            this(value, css, action, 0, 0);
+        }
+
+        Run(String value, String css, String action, double dx, double dy) {
+            this.dx = dx;
+            this.dy = dy;
             this.value = Objects.requireNonNull(value);
             this.css = css;
             this.action = action;
@@ -239,6 +397,7 @@ public final class Blocks {
                             : s.align.equals("right") ? area - width : 0;
             return new Box(
                     h,
+                    h / 2 + size * .34,
                     (c, x, y) -> {
                         x += dx;
                         double baseline = y + h / 2 + size * .34;
@@ -254,17 +413,20 @@ public final class Blocks {
                                 codes.append(next.g.encoded);
                                 i++;
                             }
-                            c.fill(first.style.bg, x, y, w, h);
-                            c.text(font, codes.toString(), x, baseline, first.style);
+                            double left = x + first.style.dx,
+                                    top = y + first.style.dy,
+                                    base = baseline + first.style.dy;
+                            c.fill(first.style.bg, left, top, w, h);
+                            c.text(font, codes.toString(), left, base, first.style);
                             if (first.action != null) {
-                                c.link(first.action, x, y, w, h);
+                                c.link(first.action, left, top, w, h);
                                 c.line(
                                         first.style.color,
                                         .55,
-                                        x,
-                                        baseline + 1.5,
-                                        x + w,
-                                        baseline + 1.5);
+                                        left,
+                                        base + 1.5,
+                                        left + w,
+                                        base + 1.5);
                             }
                             x += w;
                         }
@@ -381,7 +543,7 @@ public final class Blocks {
         return svg(path).rasterize(scale);
     }
 
-    public static final class Picture extends Block<Picture> {
+    public static final class Picture extends Visual<Picture> {
         BufferedImage image;
         Svg svg;
         final double aspectRatio;
@@ -416,6 +578,8 @@ public final class Blocks {
         }
 
         void paint(Canvas c, double x, double y, double w, double h) {
+            x += dx;
+            y += dy;
             if (svg == null) c.image(image, x, y, w, h);
             else c.vector(svg, x, y, w, h);
         }
@@ -458,11 +622,27 @@ public final class Blocks {
         return new Cell(value);
     }
 
-    public static final class Cell {
+    public static final class Cell extends Padded<Cell> {
         final Component value;
         String classes = "", bg;
         int rows = 1, cols = 1;
         final Boolean[] edges = new Boolean[4];
+
+        double dx, dy;
+
+        public Cell offset(double x, double y) {
+            dx = finite(x);
+            dy = finite(y);
+            return this;
+        }
+
+        public Cell offsetX(double x) {
+            return offset(x, dy);
+        }
+
+        public Cell offsetY(double y) {
+            return offset(dx, y);
+        }
 
         Cell(Component value) {
             this.value = value;
@@ -496,8 +676,10 @@ public final class Blocks {
             return this;
         }
 
-        Style style(PdfWeave pdf, Style parent, boolean header) {
+        Style style(PdfWeave pdf, Style parent, boolean header, Padded<?> defaults) {
             Style s = pdf.styles.resolve(parent, header ? "th" : "td", classes);
+            if (defaults != null) defaults.applyPadding(s);
+            applyPadding(s);
             if (bg != null) s.bg = Styles.color(bg);
             for (int i = 0; i < 4; i++)
                 if (edges[i] != null) {

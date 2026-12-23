@@ -13,6 +13,7 @@ public final class Examples {
         Path dir = Files.createDirectories(Paths.get("target/examples"));
         AnnualReport.main(args);
         SvgComparison.main(args);
+        LayoutExamples.main(args);
         try (OutputStream stream = Files.newOutputStream(dir.resolve("ledger.pdf"))) {
             ledger(stream, 68);
         }

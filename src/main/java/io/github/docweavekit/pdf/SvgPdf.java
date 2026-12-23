@@ -300,7 +300,7 @@ final class SvgPdf {
         b.append(number(x)).append(' ').append(number(y)).append(' ');
     }
 
-    private static boolean path(StringBuilder b, Shape shape) {
+    static boolean path(StringBuilder b, Shape shape) {
         PathIterator it = shape.getPathIterator(null);
         double[] v = new double[6];
         double x = 0, y = 0, mx = 0, my = 0;

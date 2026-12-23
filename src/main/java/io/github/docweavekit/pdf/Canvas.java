@@ -5,6 +5,8 @@ import static io.github.docweavekit.pdf.PdfOutput.*;
 import io.github.docweavekit.pdf.Styles.*;
 
 import java.awt.Color;
+import java.awt.Shape;
+import java.awt.geom.*;
 import java.awt.image.BufferedImage;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -30,6 +32,66 @@ final class Canvas {
 
     private String point(double x, double y) {
         return n(x) + " " + n(height - y);
+    }
+
+    private double translateX, translateY, scale = 1;
+
+    void scaled(double x, double y, double factor, Runnable drawing) {
+        double ox = translateX, oy = translateY, oldScale = scale;
+        translateX += x * scale;
+        translateY += y * scale;
+        scale *= factor;
+        String z = SvgPdf.number(factor);
+        ops.append(
+                "q " + z + " 0 0 " + z + " " + n(x) + " " + n(height * (1 - factor) - y) + " cm\n");
+        try {
+            drawing.run();
+        } finally {
+            ops.append("Q\n");
+            translateX = ox;
+            translateY = oy;
+            scale = oldScale;
+        }
+    }
+
+    void shape(Shape shape, Color fill, Color outline, double width, double[] dash) {
+        if (fill == null && outline == null) return;
+        ops.append("q 1 0 0 -1 0 " + n(height) + " cm\n");
+        if (fill != null) ops.append(rgb(fill) + " rg\n");
+        if (outline != null) {
+            ops.append(rgb(outline) + " RG " + n(width) + " w 1 j\n");
+            if (dash != null && dash.length == 2)
+                ops.append("[" + n(dash[0]) + " " + n(dash[1]) + "] 0 d\n");
+        }
+        SvgPdf.path(ops, shape);
+        ops.append(fill == null ? "S" : outline == null ? "f" : "B").append(" Q\n");
+    }
+
+    void panel(Style s, double x, double y, double w, double h) {
+        if (s.radius == 0) {
+            fill(s.bg, x, y, w, h);
+            edges(s, x, y, w, h);
+            return;
+        }
+        double r = Math.min(Math.min(w, h) / 2, s.radius);
+        shape(new RoundRectangle2D.Double(x, y, w, h, 2 * r, 2 * r), s.bg, null, 0, null);
+        for (int i = 0; i < 4; i++) {
+            Stroke stroke = s.edge[i];
+            if (stroke == null || !stroke.visible || stroke.width == 0 || stroke.color == null)
+                continue;
+            double cx = x + w / 2, cy = y + h / 2;
+            double a = i % 2 == 0 ? w : h, b = i % 2 == 0 ? h : w;
+            double half = a / 2;
+            Path2D path = new Path2D.Double();
+            path.append(new Arc2D.Double(-half, -b / 2, 2 * r, 2 * r, 135, -45, Arc2D.OPEN), false);
+            path.lineTo(half - r, -b / 2);
+            path.append(
+                    new Arc2D.Double(half - 2 * r, -b / 2, 2 * r, 2 * r, 90, -45, Arc2D.OPEN),
+                    true);
+            AffineTransform t = AffineTransform.getTranslateInstance(cx, cy);
+            t.quadrantRotate(i);
+            shape(t.createTransformedShape(path), null, stroke.color, stroke.width, null);
+        }
     }
 
     void fill(Color bg, double x, double y, double w, double h) {
@@ -75,6 +137,10 @@ final class Canvas {
     }
 
     void link(String action, double x, double y, double w, double h) {
+        x = translateX + x * scale;
+        y = translateY + y * scale;
+        w *= scale;
+        h *= scale;
         String key = action.substring(action.indexOf(':') + 1);
         String body = "/Subtype /Link /Border [0 0 0] ";
         if (action.startsWith("url:"))

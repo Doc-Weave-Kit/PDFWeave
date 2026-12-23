@@ -2,7 +2,7 @@
 
 [中文首页](../README.zh-CN.md) · [English](API.md) · [AI 指南](AI-GUIDE.zh-CN.md)
 
-[文档](#文档) · [组件](#组件) · [页面](#页面) · [富文本](#富文本) · [表格](#表格) · [SCSS](#scss) · [字体](#字体) · [图片](#图片) · [SVG](#svg) · [附件](#附件) · [流式输出](#流式输出)
+[文档](#文档) · [组件](#组件) · [页面](#页面) · [富文本](#富文本) · [分叉树](#分叉树) · [表格](#表格) · [SCSS](#scss) · [字体](#字体) · [图片](#图片) · [SVG](#svg) · [附件](#附件) · [流式输出](#流式输出)
 
 示例默认导入以下类型。所有长度都以 PDF 点计，72 点为一英寸。物理页面左上角是原点，向右、向下为正。构建器可变，每个请求独立创建文档，不要在并发请求间修改共享组件。
 
@@ -59,7 +59,7 @@ static Component dashboard() {
 | `columns(double gap, Component... children)` | 任意数量等宽栏，顶部对齐，高度取最高栏。后面的正文块恢复整行宽度。 |
 | `columns(double[] weights, double gap, Component... children)` | 先减去栏间距，再按正权重分配剩余宽度。每栏对应一个权重。 |
 | `space(double height)` | 占位空间，与所在容器的间距叠加。 |
-| `block.css(String classes)` | 替换类名列表，例如 `"panel dark"`。类名前不加点。适用于文字、组合、占位、图片和表格。 |
+| `block.css(String classes)` | 替换类名列表，例如 `"panel dark"`。类名前不加点。适用于文字、组合、占位、图片、表格和树。 |
 
 组合块整体排版。长文本和长表直接放进 `Page.add`，才能自动跨页。分栏内容不会自动续排到下一栏。
 
@@ -113,6 +113,52 @@ pdf.page(Page.auto(560).anchor("detail").add(rich().jump("Contents", "index")));
 
 按空格、连字符和中日韩字符换行，超长单词按 Unicode 码点切分。跨行链接逐行生成批注。固定页段落可按行分页。暂不处理复杂文字塑形、双向排版、字素簇级断行或自动字体回退。
 
+### 行间距和视觉补偿
+
+`gap(pt)` 只增加同一段落内相邻两行的距离，取非负数。本页片段有 N 行时，只增加 `(N - 1) × gap` 点。首行基线到段首、末行到段尾的距离保持不变。单行没有额外间距，分页处也不会留下空隙。`line-height` 仍决定行框本身的高度。默认 `wrap(true)` 自动换行，`noWrap()` 等价于 `wrap(false)`，保留显式换行符，单行过宽时报错。
+
+普通文本、富文本、图片（含 SVG 和封面）、单元格均支持 `offset(x, y)`、`offsetX(x)`、`offsetY(y)`。右移和下移为正，重复设置会替换对应轴的偏移。`span(value, classes, x, y)` 可单独微调一段文字，也可以在添加任意片段后立即用 `runOffset(x, y)`。片段背景、下划线和链接热区跟随文字移动。单元格偏移只移动内容，边框和底色保持原位。偏移不占空间，不影响分页，数值过大可能覆盖相邻内容。
+
+```java
+Blocks.Text label = rich().bold("ABC").runOffset(0, 0.6)
+    .span("   12", "amount", 1, -0.5).gap(3);
+Blocks.Picture icon = svg(Paths.get("examples/badge.svg")).width(18).offset(-1, 0.5);
+```
+
+## 分叉树
+
+[Java 源码](../src/test/java/io/github/docweavekit/pdf/LayoutExamples.java) · [样式表](../examples/layout.scss) · [三页效果对照](../examples/output/layout.pdf)
+
+```java
+Tree.Node review = node("In review", 42).noWrap()
+    .incoming(c -> c.color("#a64223").width(2));
+Tree flow = tree(node("Requests", review,
+    node(text("Assign a service owner").gap(3)).width(100).padding(6, 9)))
+    .direction(Tree.Direction.TOP_DOWN)
+    .align(Tree.Align.CENTER).nodeAlign(Tree.Align.CENTER)
+    .levelAlign(Tree.LevelAlign.MIDDLE)
+    .levelGap(38).siblingGap(16)
+    .connector(c -> c.orthogonal().radius(7).width(1.5).color("#08786b")
+        .endArrow(a -> a.type(Connector.Arrow.TRIANGLE).length(10).width(9).gap(2)));
+```
+
+| API | 用法 |
+| --- | --- |
+| `tree(root)`、`node(label, children...)` | 树可以放入任意组件容器。用 `Node.add(...)` 追加子节点。也可以传入标签加 `Number` 或一个 `Component`。树和节点都可通过 `css(classes)` 选择样式。 |
+| `direction(...)` | 默认 `TOP_DOWN`，还可以用 `BOTTOM_UP`、`LEFT_RIGHT`、`RIGHT_LEFT`。文字保持正向。 |
+| `align(...)`、`nodeAlign(...)` | 前者控制整树在容器中的位置，后者控制节点在各自子树内的位置。默认都是 `CENTER`。节点的 `LEFT`、`RIGHT` 对于纵向树表示靠左、靠右，对于横向树表示靠上、靠下。 |
+| `levelAlign(...)` | 在同层内沿生长方向对齐，支持 `START`、`MIDDLE`（默认）、`END`。节点内文字默认水平、垂直居中。 |
+| `levelGap(pt)`、`siblingGap(pt)` | 层间距默认 30，同级子树间距默认 16。必要时自动扩展层间距容纳箭头。 |
+| `nodeWidth(pt)`、`minNodeHeight(pt)` | 整树的默认宽度和最小高度。单个节点可以设 `width(pt)`、`autoWidth()`、`minWidth(pt)`、`maxWidth(pt)`、`minHeight(pt)`。宽度包含内边距，默认四边各 8。 |
+| `wrap(boolean)`、`noWrap()` | 可设在树或节点上。自动宽度先测量内容，空间不足时压缩允许换行的节点，再计算高度。固定宽度会自动换行并撑高。禁止换行且一行放不下会报错。 |
+| `equalNodeWidth()`、`equalNodeHeight()` | 分别使用满足全部约束的共同宽度、测量得到的最大高度。不同固定宽度无法同时满足等宽要求，会报错。 |
+| `fitWidth()` | 最小宽度仍然放不下时，整棵树连同链接热区等比缩小。未开启时会报错。固定页放不下会整树移到下一页，空白页仍要能容纳整树高度。 |
+
+`connector(c -> ...)` 设置整树连线。`Node.outgoing(...)` 覆盖到直接子节点的连线，`Node.incoming(...)` 可单独设置当前节点的入线。多条正交分支共用的主干和横线采用父节点的出线样式，各子节点控制自己的分支末段。路径和箭头均为 PDF 矢量图形。
+
+- `orthogonal().radius(0).noArrow()` 是默认的直角分叉。正半径可画圆角。另有 `straight()` 直连、`curve()` 曲线、`none()` 隐藏。线条支持 `color(String)`、`width(pt)`、`dashed(on, off)` 和 `solid()`。
+- `arrow(type)` 设置末端箭头。`startArrow` 和 `endArrow` 接受类型或回调。`arrowSize(pt)` 同时设定两端的长度和宽度。回调支持 `type`、`size`、`length`、`width`、`gap` 和 `color`。类型有 `Connector.Arrow.NONE`、`TRIANGLE`、`HOLLOW_TRIANGLE`、`OPEN`、`DIAMOND`、`HOLLOW_DIAMOND`、`CIRCLE`、`BAR`。
+
 ## 表格
 
 `table(double... weights)` 按比例分列，例如 `table(2, 1, 1)` 第一列占可用宽度的一半。
@@ -146,9 +192,25 @@ Table rows = table(2, 1).header("Team", "Count")
 Blocks.Cell fork = cell("").border(false).border(true, TOP, LEFT, RIGHT);
 ```
 
-方向包括 TOP、RIGHT、BOTTOM、LEFT。相邻格仍可能画出共用边，画分叉树时建议全部无边框起步，再逐条打开。单元格内联只提供限定方法，不接受任意 style 字符串。[查看树形示例](../src/test/java/io/github/docweavekit/pdf/Examples.java)。
+方向包括 TOP、RIGHT、BOTTOM、LEFT。相邻格仍可能画出共用边，用表格手动画分叉线时建议全部无边框起步，再逐条打开。单元格内联只提供限定方法，不接受任意 style 字符串。[查看树形示例](../src/test/java/io/github/docweavekit/pdf/Examples.java)。
 
 等所有跨行都闭合后才能换页。表头与正文独立处理，不能跨越它们合并。重叠、缺格、跨行未闭合、单组超过空白页容量都会报错。嵌套表格会整体测量。固定页顶层表格保留当前页、表头和正在读取的行组。
+
+### 宽度、内边距与基线
+
+```java
+Table grid = table(fixed(80), percent(25), auto(), fixed(20))
+    .widthPercent(90).center().padding(5, 25).cellPadding(4, 8)
+    .row(cell("West").paddingLeft(12), cell("96%").offsetY(0.5),
+         cell("On schedule"), cell("A").padding(1));
+Table exact = table(fixed(80), fixed(160)).width(240).row("Item", "Amount");
+```
+
+- `width(pt)` 固定表格外宽。`widthPercent(p)` 相对所在容器的可用宽度计算，取值 `0 < p <= 100`。最后一次设置生效。默认靠左，`center()` 让各页片段居中。
+- 可逐列传入或传 `Column[]`。百分比的基数为扣除表格左右内边距后的网格宽。上例可用宽 500 时，表格外宽 450，内部网格宽 400，四列依次为 80、100、200、20。最多一个 `auto()`，剩余宽度必须大于零，不需要遍历数据。
+- 没有 `auto()` 时各列必须恰好占满网格。纯百分比列之和必须为 100。含固定列且未指定表格宽度时，网格宽为固定列之和除以剩余比例。其余情况默认占满可用宽度。表格不能超出容器。
+- 所有块、节点和单元格都支持 `padding(all)`、`padding(上下, 左右)`、`padding(上, 右, 下, 左)` 和 `paddingTop/Right/Bottom/Left(pt)`。表格的 padding 位于每页网格四周。`cellPadding(...)` 和 `cellPaddingTop/Right/Bottom/Left(pt)` 同时设置表头及正文单元格。每一边单独覆盖，优先顺序为单元格内联、表格单元格默认值、SCSS。
+- 默认同一行内未跨行的文字单元格对齐首行基线。行高按基线上下各自最大需求计算，计入内边距。跨行或无基线的内容默认垂直居中。可以用 SCSS 的 `vertical-align` 另行指定。仅需视觉补偿时用小幅偏移。
 
 ## SCSS
 
@@ -170,6 +232,7 @@ $rule: #cad9d7;
 | --- | --- |
 | `page` | 页面背景和可继承文字属性 |
 | `stack`、`columns`、`space`、`image`、`table`、`text` | 块级外观和文字样式 |
+| `tree`、`node`、`connector` | 树容器、节点、连线。节点和连线选择器均直接位于树选择器下。 |
 | `tr` | 作为父节点传递文字属性 |
 | `th`、`td` | 表头、普通格，默认内边距 5，内部包含具体组件 |
 | `span`、`span.bold`、`span.link` | 富文本片段，适用文字和背景属性 |
@@ -179,11 +242,18 @@ $rule: #cad9d7;
 | `font-family` | 单个已注册别名，默认 Helvetica |
 | `font-size`、`line-height` | 正数字号默认 11。正数行高倍数默认 1.35。 |
 | `font-weight`、`font-style` | normal、bold 或 100 至 900 的整百值，600 以上含 600 为粗体。字形支持 normal 和 italic。 |
-| `text-align`、`vertical-align` | left、center、right。剩余垂直空间按 top、middle、bottom 对齐。 |
+| `text-align`、`vertical-align` | left、center、right。垂直方向支持 top、middle、bottom 和 baseline（单元格默认）。 |
 | `color`、`background`、`background-color` | `#RGB`、`#RRGGBB`、black、white、gray、grey、red、green、blue、yellow、orange。背景可设 none 或 transparent。 |
 | `padding`、`padding-{方向}`、`min-height` | CSS 顺序的一至四个长度或单边长度。最小外部高度包含内边距。 |
 | `border`、`border-{方向}` | 例如 `1 solid #008877` 或 `none`。线条中心在盒子边缘。 |
 | `border-style`、`border-color`、`border-width` | 单值，可指定单边如 `border-left-color`。样式支持 solid、none、hidden。只有颜色不会打开隐藏边框。 |
+| `line-gap`, `white-space` | 非负行间距，换行策略为 normal 或 nowrap。 |
+| `border-radius`, `min-width`, `max-width` | 圆角半径。宽度上下限仅针对树节点。 |
+| `tree` | `tree-direction`, `tree-align`, `node-align`, `level-align`, `level-gap`, `sibling-gap`, `node-width`, `min-node-height` |
+| `connector` | `line-type` (orthogonal, straight, curve, none), `stroke`, `stroke-width`, `stroke-radius`, `stroke-dasharray` (none, `4 3`) |
+| `connector` | `arrow-start`, `arrow-end`, `arrow-size`, `arrow-length`, `arrow-width`, `arrow-color`, `arrow-gap` |
+
+枚举值使用小写和连字符，例如 `left-right`、`hollow-triangle`。
 
 方向用 top、right、bottom、left。裸数字、pt 和 px 按同一数值处理。当前不支持通用 Sass 编译、导入、混入、函数、计算、伪类、媒体查询或 CSS 布局。
 

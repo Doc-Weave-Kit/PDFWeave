@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [简体中文](API.zh-CN.md) · [AI guide](AI-GUIDE.md)
 
-[Document](#document) · [Components](#components) · [Pages](#pages) · [Text and links](#text-and-links) · [Tables](#tables) · [SCSS](#scss) · [Fonts](#fonts) · [Images](#images) · [SVG](#svg) · [Attachments](#attachments) · [Streaming](#streaming)
+[Document](#document) · [Components](#components) · [Pages](#pages) · [Text and links](#text-and-links) · [Trees](#trees) · [Tables](#tables) · [SCSS](#scss) · [Fonts](#fonts) · [Images](#images) · [SVG](#svg) · [Attachments](#attachments) · [Streaming](#streaming)
 
 All examples assume the imports below. Lengths are PDF points, 72 per inch. Coordinates start at the top left and increase to the right and down. Builders are mutable. Configure them before rendering and use one writer per request.
 
@@ -59,7 +59,7 @@ static Component dashboard() {
 | `columns(double gap, Component... children)` | Equal widths, top aligned, height of the tallest child. The next body block spans the available width. |
 | `columns(double[] weights, double gap, Component... children)` | Subtracts gutters first and divides remaining width by positive weights. Supply one weight per child. |
 | `space(double height)` | Explicit vertical space. Page and group gaps still apply. |
-| `block.css(String classes)` | Replaces the space-separated class list. Pass `"panel dark"` without dots. Applies to text, groups, space, pictures and tables. |
+| `block.css(String classes)` | Replaces the space-separated class list. Pass `"panel dark"` without dots. Applies to text, groups, space, pictures, tables and trees. |
 
 Groups are atomic. For automatic pagination, put long text and tables directly in `Page.add`. Use multiple sections for magazine-style columns that continue on another page.
 
@@ -112,6 +112,52 @@ pdf.page(Page.auto(560).anchor("detail").add(rich().jump("Contents", "index")));
 
 Text wraps at spaces, hyphens and CJK characters, with code-point splitting for long words. Each wrapped link segment has its own annotation. A fixed-page paragraph can split between lines. Complex shaping, bidirectional layout, grapheme-aware breaking and automatic font fallback are outside this version.
 
+### Line spacing and optical alignment
+
+`gap(points)` adds nonnegative space only between adjacent lines of this paragraph. A fragment with N lines gains `(N - 1) × gap` points. The first baseline measured from the top and the bottom inset of the last line stay unchanged. A single line gains nothing. There is no gap across a page break. `line-height` still defines the line box itself. `wrap(true)` is the default. `noWrap()` or `wrap(false)` keeps explicit newlines but rejects an overlong line.
+
+Text, rich text, pictures (including SVG and covers) and cells accept `offset(x, y)`, `offsetX(x)` and `offsetY(y)`. Positive values move right and down. Each setter replaces the corresponding offset. Use `span(value, classes, x, y)` or `runOffset(x, y)` immediately after adding a run to move only that run. Link targets, underlines and run fills follow the glyphs. A cell offset moves its contents, leaving its border and fill in place. Shifts do not reserve space or change pagination. Large shifts can overlap neighbors.
+
+```java
+Blocks.Text label = rich().bold("ABC").runOffset(0, 0.6)
+    .span("   12", "amount", 1, -0.5).gap(3);
+Blocks.Picture icon = svg(Paths.get("examples/badge.svg")).width(18).offset(-1, 0.5);
+```
+
+## Trees
+
+Use [LayoutExamples.java](../src/test/java/io/github/docweavekit/pdf/LayoutExamples.java), [layout.scss](../examples/layout.scss) and the [three-page result](../examples/output/layout.pdf) together.
+
+```java
+Tree.Node review = node("In review", 42).noWrap()
+    .incoming(c -> c.color("#a64223").width(2));
+Tree flow = tree(node("Requests", review,
+    node(text("Assign a service owner").gap(3)).width(100).padding(6, 9)))
+    .direction(Tree.Direction.TOP_DOWN)
+    .align(Tree.Align.CENTER).nodeAlign(Tree.Align.CENTER)
+    .levelAlign(Tree.LevelAlign.MIDDLE)
+    .levelGap(38).siblingGap(16)
+    .connector(c -> c.orthogonal().radius(7).width(1.5).color("#08786b")
+        .endArrow(a -> a.type(Connector.Arrow.TRIANGLE).length(10).width(9).gap(2)));
+```
+
+| API | Meaning |
+| --- | --- |
+| `tree(root)`, `node(label, children...)` | A tree is a component. Append children with `Node.add(...)`. The overloads accept a label plus a `Number`, or any `Component`. Use `css(classes)` on the tree and individual nodes. |
+| `direction(...)` | `TOP_DOWN` (default), `BOTTOM_UP`, `LEFT_RIGHT` or `RIGHT_LEFT`. Text stays upright. |
+| `align(...)`, `nodeAlign(...)` | Place the tree within the available width and each node across its subtree respectively. Both default to `CENTER`. `LEFT` and `RIGHT` select the low and high ends of the cross axis for nodes. |
+| `levelAlign(...)` | `START`, `MIDDLE` (default) or `END` along the direction of growth within each level. Node content defaults to centered text and middle vertical alignment. |
+| `levelGap(pt)`, `siblingGap(pt)` | Defaults are 30 and 16. Levels can expand for arrowheads. |
+| `nodeWidth(pt)`, `minNodeHeight(pt)` | Tree-wide defaults. A node can use `width(pt)`, `autoWidth()`, `minWidth(pt)`, `maxWidth(pt)` and `minHeight(pt)`. Width includes padding, which defaults to 8 on all sides. |
+| `wrap(boolean)`, `noWrap()` | Set on a tree or a node. Automatic width uses intrinsic content size and shrinks wrappable nodes before computing heights. Fixed width wraps to automatic height. An unbreakable line wider than its box fails. |
+| `equalNodeWidth()`, `equalNodeHeight()` | Use one width within all constraints, or the tallest measured height. Incompatible fixed widths are rejected. |
+| `fitWidth()` | When minimum widths exceed the available space, proportionally reduce the whole diagram, including links. Without this option the layout fails. The tree moves as a unit on fixed pages and must fit the height of an empty page. |
+
+`connector(c -> ...)` configures the tree. `Node.outgoing(...)` overrides the branches to immediate children and `Node.incoming(...)` selects one branch. A shared orthogonal trunk and crossbar use the outgoing style. The child controls its own drop. Paths and tips are PDF vectors.
+
+- `orthogonal().radius(0).noArrow()` draws square table-like branches (default). Set a positive radius for rounded corners. Other routes are `straight()`, `curve()` and `none()`. Use `color(String)`, `width(pt)`, `dashed(on, off)` and `solid()`.
+- `arrow(type)` sets the end. `startArrow` and `endArrow` accept a type or a tip callback. `arrowSize(pt)` sets length and width on both ends. Tip methods are `type`, `size`, `length`, `width`, `gap` and `color`. Choose `Connector.Arrow.NONE`, `TRIANGLE`, `HOLLOW_TRIANGLE`, `OPEN`, `DIAMOND`, `HOLLOW_DIAMOND`, `CIRCLE` or `BAR`.
+
 ## Tables
 
 `table(double... weights)` creates a full-width grid. Weights are proportions. `table(2, 1, 1)` gives the first column half of the usable width.
@@ -145,9 +191,25 @@ Table rows = table(2, 1).header("Team", "Count")
 Blocks.Cell fork = cell("").border(false).border(true, TOP, LEFT, RIGHT);
 ```
 
-Use `TOP`, `RIGHT`, `BOTTOM`, `LEFT`. A visible neighbor can still draw its side of a shared edge. For a tree start with borderless cells, then turn on only the connecting edges. There is no free-form inline style string. See [the tree](../src/test/java/io/github/docweavekit/pdf/Examples.java).
+Use `TOP`, `RIGHT`, `BOTTOM`, `LEFT`. A visible neighbor can still draw its side of a shared edge. For manual table-based branches start with borderless cells, then turn on only the connecting edges. There is no free-form inline style string. See [the tree](../src/test/java/io/github/docweavekit/pdf/Examples.java).
 
 A group ends when all outstanding rowspans close. Header and body spans are independent. Overlap, incomplete rows, unfinished spans and oversized groups throw exceptions. A nested table is measured as a whole. Direct body tables on fixed pages keep the current fragment, header and incoming group in memory.
+
+### Widths, padding and baselines
+
+```java
+Table grid = table(fixed(80), percent(25), auto(), fixed(20))
+    .widthPercent(90).center().padding(5, 25).cellPadding(4, 8)
+    .row(cell("West").paddingLeft(12), cell("96%").offsetY(0.5),
+         cell("On schedule"), cell("A").padding(1));
+Table exact = table(fixed(80), fixed(160)).width(240).row("Item", "Amount");
+```
+
+- `width(points)` fixes the outer width. `widthPercent(p)` takes a percentage of the enclosing content area, with `0 < p <= 100`. The last width call wins. The default position is left. `center()` centers each fragment.
+- Pass typed columns individually or as `Column[]`. Percentages use the grid width after subtracting table padding. At 500 pt available, the example yields a 450 pt table and a 400 pt grid. Columns are 80, 100, 200 and 20 pt. At most one `auto()` can claim the positive remainder. No data scan is needed.
+- Without `auto()` the columns must fill the grid. Pure percentages must total 100. If fixed columns are present and the table width is omitted, the grid width is the fixed sum divided by one minus the percentage fraction. Other grids default to available width. The table must fit its container.
+- All blocks, nodes and cells inherit `padding(all)`, `padding(vertical, horizontal)`, `padding(top, right, bottom, left)` and `paddingTop/Right/Bottom/Left(pt)`. Table padding surrounds the grid on each fragment. `cellPadding(...)` and `cellPaddingTop/Right/Bottom/Left(pt)` apply to headers and body cells. Per side, the individual cell overrides the table default, which overrides SCSS.
+- By default single-row text cells share the first baseline. Row sizing accommodates the maximum space above and below it, including padding. Rowspans and content without a baseline fall back to middle alignment. Specify `vertical-align` in SCSS to change this. For an optical correction, use a small offset.
 
 ## SCSS
 
@@ -169,6 +231,7 @@ $rule: #cad9d7;
 | --- | --- |
 | `page` | Background and inherited type settings |
 | `stack`, `columns`, `space`, `image`, `table`, `text` | Block box and text settings |
+| `tree`, `node`, `connector` | Both nodes and connectors resolve directly under the tree. |
 | `tr` | Parent context for inherited text settings |
 | `th`, `td` | Header or body box. Contains a component, usually `text`. Default padding 5. |
 | `span`, `span.bold`, `span.link` | Runs within text. Use font, text color and background properties. |
@@ -178,11 +241,18 @@ $rule: #cad9d7;
 | `font-family` | One registered alias, default Helvetica |
 | `font-size`, `line-height` | Positive point size, default 11. Positive unitless line multiplier, default 1.35. |
 | `font-weight`, `font-style` | normal, bold or 100 through 900 in hundreds, with 600 and up bold. normal or italic. |
-| `text-align`, `vertical-align` | left, center, right. top, middle, bottom within spare box height. |
+| `text-align`, `vertical-align` | left, center, right. top, middle, bottom or baseline (default for cells). |
 | `color`, `background`, `background-color` | `#RGB`, `#RRGGBB`, black, white, gray, grey, red, green, blue, yellow, orange. Fills also support none and transparent. |
 | `padding`, `padding-{side}`, `min-height` | One to four padding lengths in CSS order or a single edge. Minimum outer height includes padding. |
 | `border`, `border-{side}` | Solid shorthand such as `1 solid #008877` or `none`. Border lines sit on the box boundary. |
 | `border-style`, `border-color`, `border-width` | Single value, also `border-left-color` and other sides. Styles are solid, none and hidden. Color alone leaves an initially hidden border hidden. |
+| `line-gap`, `white-space` | Nonnegative extra spacing and wrapping mode (normal or nowrap). |
+| `border-radius`, `min-width`, `max-width` | Corner radius. Width limits apply to tree nodes only. |
+| `tree` | `tree-direction`, `tree-align`, `node-align`, `level-align`, `level-gap`, `sibling-gap`, `node-width`, `min-node-height` |
+| `connector` | `line-type` (orthogonal, straight, curve, none), `stroke`, `stroke-width`, `stroke-radius`, `stroke-dasharray` (none, `4 3`) |
+| `connector` | `arrow-start`, `arrow-end`, `arrow-size`, `arrow-length`, `arrow-width`, `arrow-color`, `arrow-gap` |
+
+Use lowercase hyphenated enum values such as `left-right` and `hollow-triangle`.
 
 Bare lengths, `pt` and `px` have the same numeric scale. This parser does not compile general Sass. Imports, mixins, functions, arithmetic, CSS layout, pseudo-selectors and media queries are unsupported. Use Java for conditional layout.
 

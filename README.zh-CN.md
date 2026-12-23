@@ -55,10 +55,31 @@ public class Review {
 
 直接输出到 HTTP 响应时，先设置响应头，再调用 `PdfWeave.open(response.getOutputStream())`。通过 try-with-resources 关闭文档会补全索引并刷新流，容器仍负责关闭响应流。
 
+## 分叉树和混合列宽
+
+默认居中，节点按内容确定宽度。固定宽度包含内边距。`gap(4)` 只在相邻两行间增加 4 pt。`offsetY(0.5)` 将内容下移半点，保留原基线和行高。
+
+```java
+Tree status = tree(node("Findings",
+    node("Within SLA").autoWidth().noWrap().padding(6, 12),
+    node("Assign a service owner and set a due date")
+        .width(120).wrap(true).padding(6, 10).paddingTop(8)))
+    .connector(c -> c.orthogonal().radius(8).width(1.5)
+        .color("#08786b").arrow(Connector.Arrow.TRIANGLE).arrowSize(9));
+
+Table detail = table(fixed(80), percent(20), auto())
+    .widthPercent(90).center().padding(6).cellPadding(5, 8)
+    .header("Service", "Open", "Action")
+    .row(cell("North"), cell("12").offsetY(0.5),
+         cell(text("Check logs\nRetest").gap(4)));
+pdf.page(Page.auto(540).add(status, detail));
+```
+
 ## 示例
 
 | 功能 | 源码 | 生成结果 |
 | --- | --- | --- |
+| 独立树、六种连线示例、混合列宽、基线和行间距 | [LayoutExamples.java](src/test/java/io/github/docweavekit/pdf/LayoutExamples.java) · [layout.scss](examples/layout.scss) | [layout.pdf](examples/output/layout.pdf) |
 | 矢量和位图对照、渐变、透明蒙版与复用 | [SvgComparison.java](src/test/java/io/github/docweavekit/pdf/SvgComparison.java) · [harbor.svg](examples/harbor.svg) | [svg-modes.pdf](examples/output/svg-modes.pdf) |
 | 全图封面、浮动标题、双栏汇总、12 个月趋势、可点击目录和三个部门的三栏明细 | [AnnualReport.java](src/test/java/io/github/docweavekit/pdf/AnnualReport.java) · [外部样式](examples/report.scss) | [annual-report.pdf](examples/output/annual-report.pdf) |
 | 迭代器读取、跨行跨列表头、自动分页、页码 | [Examples.ledger](src/test/java/io/github/docweavekit/pdf/Examples.java) | [ledger.pdf](examples/output/ledger.pdf) |
@@ -69,6 +90,7 @@ public class Review {
 
 ```sh
 mvn test
+java -cp target/classes:target/test-classes io.github.docweavekit.pdf.LayoutExamples
 java -Xmx64m -cp target/classes:target/test-classes io.github.docweavekit.pdf.LargeTable
 java -cp target/classes:target/test-classes io.github.docweavekit.pdf.HttpExample
 ```

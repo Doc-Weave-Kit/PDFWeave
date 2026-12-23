@@ -19,12 +19,12 @@ import javax.imageio.ImageIO;
 public final class Checks {
     private static int checks;
 
-    private static void check(boolean value, String label) {
+    static void check(boolean value, String label) {
         checks++;
         if (!value) throw new AssertionError(label);
     }
 
-    private static void reject(Runnable r) {
+    static void reject(Runnable r) {
         try {
             r.run();
             throw new AssertionError("Expected rejection");
@@ -66,6 +66,7 @@ public final class Checks {
                 "actions");
         load("branches.pdf");
         load("ledger.pdf");
+        LayoutChecks.run();
         moreLayout();
         stream();
         tables();
