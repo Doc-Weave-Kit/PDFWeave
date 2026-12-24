@@ -9,4 +9,5 @@ Each checkpoint is committed to main with its tests. Use the Git history of this
 - [x] Wrapping rows and column-span grids, automatic whole-row pagination. 1,875 checks passed.
 - [x] Best-effort table first and last row minima and footer grouping. Single-pass lookahead preserves rowspan groups. 1,912 checks passed.
 - [x] Nine-position anchors against paper, margin or body, local overlays, width-dependent atomic components. 1,942 checks passed.
-- [ ] Bilingual documentation, examples and final regression checks.
+- [x] Four-page LayoutGuideReport exercises cards, overlays, all image modes and a paginated ledger. 1,960 checks passed.
+- [ ] Bilingual guides and final regression checks.

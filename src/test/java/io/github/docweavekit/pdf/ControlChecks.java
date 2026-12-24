@@ -9,6 +9,8 @@ final class ControlChecks {
     static Page page() { return Page.fixed(300,100).margin(0).gap(0); }
     static void run() throws Exception {
         SymbolReport.main(new String[0]);
+        LayoutGuideReport.main(new String[0]);
+        check(load("layout-guide.pdf").contains("/Count 4 "), "layout guide");
         String symbols=load("symbols.pdf");
         for (int i=1;i<=3;i++) check(symbols.contains("/BaseFont /PdfWeaveSymbols"+i),"symbol family "+i);
         java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
