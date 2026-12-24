@@ -22,8 +22,9 @@ final class Fonts {
 
     Fonts(PdfOutput out) {
         this.out = out;
-        for (String variant : new String[] {"", "-Bold", "-Oblique", "-BoldOblique"})
-            faces.put("Helvetica" + variant, new Face("Helvetica" + variant, null, null));
+        for (String family:new String[]{"Helvetica","Courier"})
+            for (String variant : new String[] {"", "-Bold", "-Oblique", "-BoldOblique"})
+                faces.put(family+variant,new Face(family+variant,null,null));
     }
 
     void register(String alias, Path path, int index) throws IOException {
@@ -193,7 +194,7 @@ final class Fonts {
                 code = s.getBytes(WIN)[0] & 255;
                 if (code < 32 || code == 127)
                     throw new IllegalArgumentException("Unsupported control character");
-                width = standardWidth(code, name.contains("Bold"));
+                width = name.startsWith("Courier") ? 600 : standardWidth(code, name.contains("Bold"));
             } else {
                 if (!font.canDisplay(cp))
                     throw new IllegalArgumentException(

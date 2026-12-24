@@ -119,6 +119,19 @@ final class RoadmapChecks {
         check(comments.tokens("end */").get(0).kind==Lexer.Kind.COMMENT,"comment state");
         Lexer invalid=(line,emit)->emit.accept(new Lexer.Token(1,3,Lexer.Kind.PLAIN));
         reject(()->invalid.tokens("ab"));
+        result=pages(page(44,code("A\r\n\tB\rC\n").lineNumbers().startLine(100)));
+        check(result.size()==2 && result.get(1).contains(encoded("103")),"preserve trailing code row");
+        String longToken=String.join("",Collections.nCopies(150,"a"));
+        result=pages(page(30,code(longToken).lineNumbers().startLine(400)));
+        check(result.size()>=3 && !result.get(1).contains("<"+encoded("400")+">"),"wrap without duplicate number");
+        try (PdfWeave pdf=PdfWeave.open(Paths.get("target/code.pdf"))) {
+            String java="public class Account {\n\t/* sample\n\t   balance */\n\tint total = 100;\n}\n";
+            pdf.page(Page.auto(400).margin(24).gap(24).add(code(java).language(Language.JAVA).lineNumbers().added(4),
+                    card(code(java).language(Language.JAVA).lineNumbers().theme(CodeTheme.DRACULA).padding(10))
+                            .macos().title("Account.java").radius(9).shadow(),
+                    card(code("$ echo 'ready'\nready").language(Language.SHELL).theme(CodeTheme.GITHUB_DARK).padding(10))
+                            .window(Card.Window.TERMINAL).title("Shell").radius(9)));
+        }
         // next
     }
 }

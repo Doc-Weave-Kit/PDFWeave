@@ -485,6 +485,7 @@ public final class Blocks {
         }
     }
 
+    public static Code code(String source) { return new Code(source); }
     public static Card card(Component... children) { return new Card(children); }
 
     public static Text text(String value) {
@@ -623,6 +624,10 @@ public final class Blocks {
         public Text span(String value, String classes) {
             runs.add(new Run(value, classes, null));
             return this;
+        }
+
+        public Text inlineCode(String value) {
+            return span(value,PdfStyle.style().font("Courier").background("#eff1f4"));
         }
 
         public Text bold(String value) {
