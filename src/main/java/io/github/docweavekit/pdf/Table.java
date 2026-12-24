@@ -13,6 +13,28 @@ public final class Table extends Block<Table> {
     private final Column.Grid grid;
     private double width, percent;
     private boolean center;
+    private TableLayout policy;
+    private Function<TableLayout.Context,PdfStyle> cellRule;
+    public Table layout(TableLayout value) { policy=Objects.requireNonNull(value); return this; }
+    public Table cellStyle(Function<TableLayout.Context,PdfStyle> value) {
+        cellRule=Objects.requireNonNull(value);
+        return this;
+    }
+    private boolean collapse() { return policy!=null || cellRule!=null; }
+    private Box rowsBox(List<Box> boxes) {
+        Box content=Box.stack(boxes,0);
+        return collapse() ? GridLines.wrap(content) : content;
+    }
+    private PdfStyle rules(Rows rows,int col,Cell cell,boolean header) {
+        PdfStyle section=header ? headerStyle : bodyStyle;
+        if (!collapse()) return section;
+        PdfStyle rule=policy==null ? null : policy.rule(rows.section);
+        if (cellRule!=null) {
+            PdfStyle custom=cellRule.apply(new TableLayout.Context(rows.section,rows.number,col,cell));
+            if (custom!=null) rule=rule==null ? custom : rule.derive(custom);
+        }
+        return rule==null ? section : section==null ? rule : rule.derive(section);
+    }
     private PdfStyle headerStyle, bodyStyle, alternate;
 
     public Table headerStyle(PdfStyle first, PdfStyle... rest) {
@@ -308,7 +330,7 @@ public final class Table extends Block<Table> {
                         + " pt, available at most " + PdfOutput.n(pdf.atomicLimit) + " pt");
             all.add(group);
         }
-        return Box.stack(all, 0);
+        return rowsBox(all);
     }
 
     // Replay just the pending rowspan group if the next page has a different grid.
@@ -349,7 +371,7 @@ public final class Table extends Block<Table> {
         }
 
         Box box() {
-            Box b = Box.stack(boxes,0).wrap(style,w).shift(center ? (available-w)/2 : 0,0);
+            Box b = rowsBox(boxes).wrap(style,w).shift(center ? (available-w)/2 : 0,0);
             if (movable) b.resize = width -> {
                 Part resized = new Part(style,style.constrain(width),false);
                 for (Function<double[],Box> layout : layouts) resized.add(layout.apply(resized.x),layout);
@@ -517,7 +539,7 @@ public final class Table extends Block<Table> {
                 }
                 end = Math.max(end, stop);
                 Style st = cell.style(pdf, row, header, defaults,
-                        header ? headerStyle : bodyStyle, it.section.equals("body") && it.number%2==0 ? alternate : null,
+                        rules(it,col,cell,header), it.section.equals("body") && it.number%2==0 ? alternate : null,
                         header ? null : columnStyles.get(col));
                 double width = x[col + cell.cols] - x[col];
                 st.label = label()+" "+it.section+" row "+it.number+" col "+col;
@@ -576,7 +598,9 @@ public final class Table extends Block<Table> {
                         c.leave(a.style,left+a.x,top+dy,a.w,h,a.content.h,a.content.baseline,cell);
                     }
                     for (Slot a : slots)
-                        if (a.style.radius == 0)
+                        if (a.style.radius == 0 && collapse())
+                            c.grid.cell(a.style,left+a.x,top+y.get(a.from),a.w,y.get(a.to)-y.get(a.from));
+                        else if (a.style.radius==0)
                             c.edges(
                                     a.style,
                                     left + a.x,

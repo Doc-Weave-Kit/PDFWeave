@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 final class Canvas {
+    GridLines grid;
     final PdfWeave pdf;
     final double height;
     final StringBuilder ops = new StringBuilder(), annots = new StringBuilder();

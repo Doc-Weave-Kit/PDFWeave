@@ -31,6 +31,12 @@ final class RoadmapChecks {
             check(ctx.page().pageNumber()==1 && ctx.bodyHeight()==50 && ctx.availableHeight()==50,"context");
             return text("Selected");
         })));
+        for (TableLayout policy:TableLayout.values()) {
+            String grid=pages(page(100,table(1,1).layout(policy).header(cell("AB").colspan(2))
+                    .row("A","B").cellStyle(ctx->ctx.row==1 ? PdfStyle.style().set("padding","2") : null))).get(0);
+            check(grid.contains(encoded("AB")) && grid.contains(" l S"),"merged grid "+policy);
+            if (policy==TableLayout.GRID) check(grid.split(" l S").length-1==10,"collapsed edges");
+        }
         // next
     }
 }
