@@ -179,6 +179,15 @@ public final class PdfWeave implements AutoCloseable {
         return this;
     }
 
+    /** Use privately licensed originals in this directory, opened only on first use. */
+    public PdfWeave wingdings(Path directory) {
+        check();
+        for (String alias:fonts.faces.keySet()) if (Wingdings.set(alias)!=0)
+            throw new IllegalStateException("Set the symbol directory before using Wingdings");
+        fonts.symbolDirectory=Objects.requireNonNull(directory);
+        return this;
+    }
+
     public PdfWeave font(String alias, Path file) throws IOException {
         return font(alias, file, 0);
     }
@@ -299,6 +308,7 @@ public final class PdfWeave implements AutoCloseable {
 
     void emit(Canvas c, double w, String name) {
         long start = System.nanoTime();
+        fonts.painted.addAll(c.fonts);
         int contents = out.stream("", bytes(c.ops.toString()), true);
         int page =
                 out.object(

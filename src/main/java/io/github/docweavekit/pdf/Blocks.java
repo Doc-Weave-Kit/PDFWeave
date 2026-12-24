@@ -469,6 +469,10 @@ public final class Blocks {
             return s;
         }
 
+        public Text wingdings(int set,int slot) {
+            return span(Wingdings.code(slot),PdfStyle.style().font(Wingdings.family(set)));
+        }
+
         public Text add(String value) {
             return span(value, "");
         }

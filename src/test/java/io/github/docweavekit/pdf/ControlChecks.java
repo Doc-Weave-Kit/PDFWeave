@@ -8,6 +8,19 @@ import static io.github.docweavekit.pdf.PaginationChecks.pages;
 final class ControlChecks {
     static Page page() { return Page.fixed(300,100).margin(0).gap(0); }
     static void run() throws Exception {
+        SymbolReport.main(new String[0]);
+        String symbols=load("symbols.pdf");
+        for (int i=1;i<=3;i++) check(symbols.contains("/BaseFont /PdfWeaveSymbols"+i),"symbol family "+i);
+        java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+        try (PdfWeave pdf=PdfWeave.open(bytes)) {
+            pdf.page(page().add(Wingdings.rightArrow(),when(false,()->Wingdings.symbol(2,80))));
+            Wingdings.symbol(3,91).measure(pdf,new Styles.Style(),200);
+        }
+        symbols=validate(bytes.toByteArray());
+        check(symbols.contains("/PdfWeaveSymbols1") && !symbols.contains("/PdfWeaveSymbols2")
+                && !symbols.contains("/PdfWeaveSymbols3"),"embed only painted fonts");
+        reject(()->Wingdings.symbol(4,33));
+        reject(()->Wingdings.symbol(1,0));
         List<Double> widths=new ArrayList<>();
         pages(page().add(row(canvas(10,d->widths.add(d.width)).minWidth(180).flex(1),
                 canvas(10,d->widths.add(d.width)).flex(1)),

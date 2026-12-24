@@ -15,6 +15,8 @@ import java.util.*;
 final class Fonts {
     final Map<String, Face> faces = new LinkedHashMap<>();
     final PdfOutput out;
+    Path symbolDirectory;
+    final Set<Integer> painted = new HashSet<>();
     // Each document owns its registered faces and variant lookups.
     private final Map<String,GlyphSource> chains = new HashMap<>();
 
@@ -27,20 +29,23 @@ final class Fonts {
     void register(String alias, Path path, int index) throws IOException {
         if (alias.trim().isEmpty() || alias.indexOf(',') >= 0 || faces.containsKey(alias))
             throw new IllegalArgumentException("Invalid or duplicate font " + alias);
-        byte[] data = extract(Files.readAllBytes(path), index);
+        register(alias,extract(Files.readAllBytes(path), index));
+    }
+
+    private void register(String alias,byte[] data) throws IOException {
         try {
             Font font =
                     Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(data))
                             .deriveFont(1000f);
-            faces.put(
-                    alias,
-                    new Face(
+            Face face = new Face(
                             font.getPSName().replaceAll("[^a-zA-Z0-9_-]", "_"),
                             font,
-                            ByteBuffer.wrap(data).getInt() == 0x4f54544f ? null : data));
+                            ByteBuffer.wrap(data).getInt() == 0x4f54544f ? null : data);
+            face.symbolSet=Wingdings.set(alias);
+            faces.put(alias,face);
             chains.clear();
         } catch (FontFormatException e) {
-            throw new IOException("Invalid font: " + path, e);
+            throw new IOException("Invalid font: " + alias, e);
         }
     }
 
@@ -91,6 +96,14 @@ final class Fonts {
             String variant = name + "-" + (bold ? "Bold" : "") + (italic ? "Oblique" : "");
             if (faces.containsKey(variant)) key = variant;
         }
+        int set=Wingdings.set(key);
+        if (set!=0) {
+            key=Wingdings.family(set);
+            if (!faces.containsKey(key)) {
+                try { register(key,Wingdings.data(set,symbolDirectory)); }
+                catch(IOException e) { throw new UncheckedIOException("Unable to load "+key,e); }
+            }
+        }
         Face face = faces.get(key);
         if (face == null) throw new IllegalArgumentException("Unknown font " + key);
         return face;
@@ -127,7 +140,10 @@ final class Fonts {
     }
 
     void finish() {
-        for (Face f : faces.values()) for (Subset s : f.parts) s.write(out, f);
+        for (Face f : faces.values()) for (Subset s : f.parts) {
+            if (painted.contains(s.id)) s.write(out, f);
+            else out.object(s.id,"null"); // Reserved during measurement, never referenced on a page.
+        }
     }
 
     static final FontRenderContext FRC = new FontRenderContext(null, true, true);
@@ -148,7 +164,15 @@ final class Fonts {
 
         private final CharsetEncoder encoder = WIN.newEncoder();
 
+        int symbolSet;
+        private int mapped(int cp) {
+            if (symbolSet==0 || !(cp>=32 && cp<=255 || cp>=0xf020 && cp<=0xf0ff)) return cp;
+            int slot=cp & 255;
+            return font.canDisplay(0xf000+slot) ? 0xf000+slot : slot;
+        }
+
         boolean covers(int cp) {
+            cp=mapped(cp);
             if (used.containsKey(cp)) return true;
             if (font != null) return font.canDisplay(cp);
             return cp >= 32 && cp < 127 || cp >= 160 && cp <= 255
@@ -156,6 +180,7 @@ final class Fonts {
         }
 
         @Override public Glyph glyph(int cp, PdfOutput out) {
+            cp=mapped(cp);
             Glyph g = used.get(cp);
             if (g != null) return g;
             String s = new String(Character.toChars(cp));
@@ -183,7 +208,7 @@ final class Fonts {
             g =
                     new Glyph(
                             part.id,
-                            cp,
+                            symbolSet==0 ? cp : Wingdings.unicode(symbolSet,cp),
                             code == 0 ? part.glyphs.size() + 1 : code,
                             gid,
                             width,

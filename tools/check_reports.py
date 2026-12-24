@@ -18,6 +18,9 @@ def run(*args, cwd=ROOT):
 def build(folder):
     classes = folder / "target/test-classes"
     classes.mkdir(parents=True)
+    resources = folder / "src/main/resources"
+    if resources.is_dir():
+        shutil.copytree(resources, classes, dirs_exist_ok=True)
     sources = sorted(path.relative_to(folder) for path in (folder/"src").rglob("*.java"))
     run("javac", "-encoding", "UTF-8", "-d", "target/test-classes", *sources, cwd=folder)
     run("java", "-Djava.awt.headless=true", "-cp", "target/test-classes",
