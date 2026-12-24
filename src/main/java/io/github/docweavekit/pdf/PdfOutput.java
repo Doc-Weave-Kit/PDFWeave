@@ -10,6 +10,9 @@ final class PdfOutput {
     private final OutputStream out;
     private final List<Long> offsets = new ArrayList<>();
     private long pos;
+    Runnable check;
+    long size() { return pos; }
+    void checkpoint() { if (check != null) check.run(); }
 
     PdfOutput(OutputStream out) {
         this.out = out;
@@ -59,8 +62,13 @@ final class PdfOutput {
 
     private void raw(byte[] data) {
         try {
-            out.write(data);
-            pos += data.length;
+            for (int i=0; i<data.length;) {
+                checkpoint();
+                int len = Math.min(32768,data.length-i);
+                out.write(data,i,len);
+                i += len;
+                pos += len;
+            }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -82,13 +90,21 @@ final class PdfOutput {
         return id;
     }
 
-    static byte[] compress(byte[] data) {
+    private byte[] compress(byte[] data) {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
-        try (DeflaterOutputStream z = new DeflaterOutputStream(b)) {
-            z.write(data);
+        Deflater deflater = new Deflater();
+        try {
+            DeflaterOutputStream z = new DeflaterOutputStream(b,deflater);
+            for (int offset=0; offset<data.length;) {
+                checkpoint();
+                int count = Math.min(32768,data.length-offset);
+                z.write(data,offset,count);
+                offset += count;
+            }
+            z.finish();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
-        }
+        } finally { deflater.end(); }
         return b.toByteArray();
     }
 

@@ -274,12 +274,14 @@ public final class Table extends Block<Table> {
         Map<Integer, Double> minimum = new HashMap<>();
         int end = 1;
         for (int r = 0; r < end; r++) {
+            pdf.out.checkpoint();
             if (!it.hasNext()) throw new IllegalArgumentException("Unfinished rowspan");
             int first = slots.size();
             double ascent = 0, descent = 0;
             int col = 0;
             Style row = pdf.styles.resolve(s, "tr", "");
             for (Cell cell : it.next()) {
+                pdf.out.checkpoint();
                 while (col < until.length && until[col] > r) col++;
                 if (cell.cols > until.length - col || cell.rows > Integer.MAX_VALUE - r)
                     throw new IllegalArgumentException("Cell outside grid");

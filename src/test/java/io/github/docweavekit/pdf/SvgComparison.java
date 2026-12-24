@@ -11,7 +11,7 @@ public final class SvgComparison {
         Path file = Paths.get("examples/harbor.svg");
         Path dir = Files.createDirectories(Paths.get("target/examples"));
         try (PdfWeave pdf = PdfWeave.open(dir.resolve("svg-modes.pdf"))) {
-            pdf.scss(Paths.get("examples/report.scss"));
+            pdf.theme(ReportTheme.report());
             pdf.page(
                     sample(
                             "Vector",
@@ -31,8 +31,8 @@ public final class SvgComparison {
         return Page.auto(564)
                 .gap(12)
                 .add(
-                        text("PDFWEAVE     /     SVG RENDERING").css("label"),
-                        text(title).css("title"),
+                        text("PDFWEAVE     /     SVG RENDERING").role("label"),
+                        text(title).role("title"),
                         text(caption),
                         main,
                         columns(
@@ -41,7 +41,7 @@ public final class SvgComparison {
                                 badge,
                                 stack(
                                         5,
-                                        text("Check at 800% zoom").css("label"),
+                                        text("Check at 800% zoom").role("label"),
                                         text(
                                                 "Compare the dashed line, lettering and the shadow"
                                                         + " under the three check marks."))));

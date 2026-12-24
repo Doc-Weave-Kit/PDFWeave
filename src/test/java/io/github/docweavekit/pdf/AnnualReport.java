@@ -25,7 +25,7 @@ public final class AnnualReport {
     }
 
     public static void write(PdfWeave pdf) throws IOException {
-        pdf.scss(Paths.get("examples/report.scss"))
+        pdf.theme(ReportTheme.report())
                 .property("Title", "Tideline | Operations review 2026")
                 .property("Author", "Tideline Operations")
                 .property("ReportingYear", "2026");
@@ -64,15 +64,15 @@ public final class AnnualReport {
             art.append("<path fill='none' stroke='url(#foam)' stroke-width='.9' d='" + d + "'/>");
         }
         return Page.fixed(620, 800)
-                .css("cover")
+                .role("cover")
                 .anchor("cover")
                 .cover(svg(art.append("</svg>").toString()))
-                .at(42, 42, 340, text("T I D E L I N E    /    OPERATIONS").css("mast"))
-                .at(42, 152, 380, text("ANNUAL REVIEW     /     2026").css("season"))
-                .at(40, 185, 535, text("Service\nperformance").css("headline"))
-                .at(43, 329, 470, text("Delivery across three operating teams").css("deck"))
+                .at(42, 42, 340, text("T I D E L I N E    /    OPERATIONS").role("mast"))
+                .at(42, 152, 380, text("ANNUAL REVIEW     /     2026").role("season"))
+                .at(40, 185, 535, text("Service\nperformance").role("headline"))
+                .at(43, 329, 470, text("Delivery across three operating teams").role("deck"))
                 .at(42, 741, 300, rich().jump("Explore the report", "contents"))
-                .at(360, 741, 215, text("ILLUSTRATIVE DATA").css("right"));
+                .at(360, 741, 215, text("ILLUSTRATIVE DATA").role("right"));
     }
 
     static Page section(Page p, String name, String anchor) {
@@ -84,8 +84,8 @@ public final class AnnualReport {
                                 columns(
                                                 10,
                                                 text("T I D E L I N E    /    2026"),
-                                                text(name).css("right"))
-                                        .css("top"))
+                                                text(name).role("right"))
+                                        .role("top"))
                 .footer(
                         n ->
                                 columns(
@@ -94,29 +94,29 @@ public final class AnnualReport {
                                                         .add("     /     ")
                                                         .jump("Overview", "overview"),
                                                 text("OPERATIONS REVIEW      /      0" + n)
-                                                        .css("right"))
-                                        .css("foot"));
+                                                        .role("right"))
+                                        .role("foot"));
     }
 
     static Component metric(String label, String value, String description, boolean dark) {
         return () ->
-                stack(6, text(label).css("label"), text(value).css("number"), text(description))
-                        .css(dark ? "panel dark" : "panel");
+                stack(6, text(label).role("label"), text(value).role("number"), text(description))
+                        .role(dark ? "panel dark" : "panel");
     }
 
     static Page overview() {
-        Table t = table(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1).css("trend").header(MONTHS);
+        Table t = table(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1).role("trend").header(MONTHS);
         Cell[] values = new Cell[12], movement = new Cell[12];
         Picture up = arrow(true), down = arrow(false);
         for (int i = 0; i < 12; i++) {
             values[i] = cell(rich().bold(RATE[i] + "%"));
             movement[i] =
-                    (i == 0 ? cell("-") : cell(RATE[i] > RATE[i - 1] ? up : down)).css("change");
+                    (i == 0 ? cell("-") : cell(RATE[i] > RATE[i - 1] ? up : down)).role("change");
         }
         t.row(values).row(movement);
         return section(Page.auto(760), "EXECUTIVE SUMMARY", "overview")
                 .add(
-                        text("Service reliability").css("title"),
+                        text("Service reliability").role("title"),
                         columns(
                                 16,
                                 metric(
@@ -131,12 +131,12 @@ public final class AnnualReport {
                                         "December was the first month above target. September was"
                                                 + " the last month to record a decline.",
                                         false)),
-                        text("Monthly Trend").css("h2"),
+                        text("Monthly Trend").role("h2"),
                         chart(),
                         t,
                         text("Share of monthly requests completed on time. Arrows compare each"
                                         + " month with the previous month.")
-                                .css("note"));
+                                .role("note"));
     }
 
     static Component chart() {
@@ -165,7 +165,7 @@ public final class AnnualReport {
                             + "' cy='"
                             + (10 + (96 - RATE[i]) * 5)
                             + "'/>");
-        return svg(svg.append("</svg>").toString()).css("chart");
+        return svg(svg.append("</svg>").toString()).role("chart");
     }
 
     static Picture arrow(boolean up) {
@@ -179,19 +179,19 @@ public final class AnnualReport {
     }
 
     static Page directory() {
-        Table toc = table(1, 5, 3).css("index");
+        Table toc = table(1, 5, 3).role("index");
         toc.row(
-                cell("02").css("id"),
+                cell("02").role("id"),
                 cell(rich().jump("Executive summary", "overview")),
                 cell("Monthly Trend"));
         for (int i = 0; i < UNITS.length; i++)
             toc.row(
-                    cell("0" + (i + 4)).css("id"),
+                    cell("0" + (i + 4)).role("id"),
                     cell(rich().jump(UNITS[i], "team" + i)),
                     cell(LEADS[i]));
         return section(Page.auto(620), "NAVIGATION", "contents")
                 .add(
-                        text("Contents").css("title"),
+                        text("Contents").role("title"),
                         text(
                                 "Select a section to open its report. Team leads appear in the"
                                         + " right column."),
@@ -220,14 +220,14 @@ public final class AnnualReport {
                 cell("" + late));
         return section(Page.fixed(620, 712), "TEAM   /   0" + (i + 1), "team" + i)
                 .add(
-                        text(UNITS[i]).css("title"),
+                        text(UNITS[i]).role("title"),
                         rich().bold("Team lead     ").add(LEADS[i]),
                         columns(
                                 10,
                                 metric("REQUESTS", "100", "December volume", false),
                                 metric("ON TIME", (100 - late) + "%", "Target 95%", true),
                                 metric("LATE", "" + late, "After deadline", false)),
-                        text("Weekly breakdown").css("h2"),
+                        text("Weekly breakdown").role("h2"),
                         details,
                         rich().bold("Next step     ").add(FOCUS[i]));
     }

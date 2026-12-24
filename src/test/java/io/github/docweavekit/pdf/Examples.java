@@ -24,7 +24,7 @@ public final class Examples {
     // Pass response.getOutputStream() directly. The container owns the stream.
     public static void ledger(OutputStream stream, int count) throws IOException {
         try (PdfWeave pdf = PdfWeave.open(stream)) {
-            pdf.scss(Paths.get("examples/report.scss"));
+            pdf.theme(ReportTheme.report());
             Table rows =
                     table(1, 3, 2, 1)
                             .header(
@@ -50,28 +50,28 @@ public final class Examples {
                                         cell(n % 2 == 0 ? "Oslo" : "Krakow"),
                                         cell(n % 5 == 0 ? "Review" : "Released")
                                                 .background(n % 5 == 0 ? "#ffead7" : "#eaf6f2"),
-                                        cell("" + (10 + n)).css("num")
+                                        cell("" + (10 + n)).role("num")
                                     };
                                 }
                             });
             pdf.page(
                     Page.a4()
-                            .header(n -> text("DISPATCH     /     WEEK 12").css("top"))
-                            .footer(n -> text("Dispatch ledger     /     " + n).css("foot"))
+                            .header(n -> text("DISPATCH     /     WEEK 12").role("top"))
+                            .footer(n -> text("Dispatch ledger     /     " + n).role("foot"))
                             .add(rows));
         }
     }
 
     static void tree(Path file) throws Exception {
         try (PdfWeave pdf = PdfWeave.open(file)) {
-            pdf.scss(Paths.get("examples/report.scss"));
+            pdf.theme(ReportTheme.report());
             Cell empty = cell(""), stem = cell("").border(false).border(true, RIGHT);
             Table tree =
                     table(1, 1, 1, 1, 1, 1, 1, 1)
-                            .css("tree")
+                            .role("tree")
                             .row(
                                     cell("").colspan(3),
-                                    cell("Release").css("node").colspan(2),
+                                    cell("Release").role("node").colspan(2),
                                     cell("").colspan(3))
                             .row(empty, empty, empty, stem, empty, empty, empty, empty)
                             .row(
@@ -84,14 +84,14 @@ public final class Examples {
                                     cell("").border(true, TOP, RIGHT),
                                     empty)
                             .row(
-                                    cell("Canary").css("node").colspan(2),
+                                    cell("Canary").role("node").colspan(2),
                                     cell("").colspan(4),
-                                    cell("Stable").css("node").colspan(2));
+                                    cell("Stable").role("node").colspan(2));
             pdf.page(
                     Page.auto(530)
                             .gap(16)
                             .add(
-                                    text("Release paths").css("title"),
+                                    text("Release paths").role("title"),
                                     tree,
                                     columns(
                                             16,
@@ -101,7 +101,7 @@ public final class Examples {
                                             text(
                                                     "The remaining users receive the update after"
                                                             + " the checks pass.")),
-                                    svg(Paths.get("examples/badge.svg")).width(180).css("center")));
+                                    svg(Paths.get("examples/badge.svg")).width(180).role("center")));
         }
     }
 
@@ -115,7 +115,7 @@ public final class Examples {
             z.closeEntry();
         }
         try (PdfWeave pdf = PdfWeave.open(dir.resolve("attachments.pdf"))) {
-            pdf.scss(Paths.get("examples/report.scss"))
+            pdf.theme(ReportTheme.report())
                     .attach(dir.resolve("branches.pdf"))
                     .attach("data.zip", zip.toByteArray())
                     .attach("cohorts.xlsx", WorkbookFixture.bytes());
@@ -123,7 +123,7 @@ public final class Examples {
                     Page.auto(490)
                             .gap(16)
                             .add(
-                                    text("Release package").css("title"),
+                                    text("Release package").role("title"),
                                     rich().bold("Read   ")
                                             .attachment("Release paths (PDF)", "branches.pdf"),
                                     rich().bold("Table   ")

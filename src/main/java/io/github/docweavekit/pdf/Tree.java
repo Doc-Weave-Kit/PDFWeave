@@ -158,7 +158,7 @@ public final class Tree extends Block<Tree> {
             return this;
         }
 
-        public Node css(String classes) {
+        public Node role(String classes) {
             this.classes = classes;
             return this;
         }

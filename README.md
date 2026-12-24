@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [API reference](docs/API.md) · [AI guide](docs/AI-GUIDE.md) · [Six-page report](examples/output/annual-report.pdf)
 
-Create PDF 1.7 reports from Java components, with a Java 8 API target and **no third-party library dependencies**. Combine a fixed cover, a content-sized dashboard and a paginated ledger in one output stream. Layout lives in Java. A small SCSS dialect handles reusable styles.
+Create PDF 1.7 reports from Java components, with a Java 8 API target and **no third-party library dependencies**. Combine a fixed cover, a content-sized dashboard and a paginated ledger in one output stream. Layout lives in Java. Immutable Java themes supply reusable defaults.
 
 [![Page two of the example, showing two metrics and the monthly trend](examples/overview.png)](examples/output/annual-report.pdf)
 
@@ -34,15 +34,15 @@ import java.nio.file.Paths;
 
 public class Review {
     static Component metric(String label, String value) {
-        return () -> stack(4, text(label), text(value).css("value")).css("card");
+        return () -> stack(4, text(label), text(value).role("value")).role("card");
     }
 
     public static void main(String[] args) throws IOException {
         try (PdfWeave pdf = PdfWeave.open(Paths.get("review.pdf"))) {
             pdf.property("Title", "Delivery review")
-               .scss(".card { background: #eaf6f2; padding: 12; "
-                   + ".value { font-size: 22; font-weight: bold; } } "
-                   + "td, th { border: 0.5 solid #a9c9c6; }");
+               .theme(Theme.theme()
+                   .role("card", PdfStyle.style().background("#eaf6f2").set("padding","12"))
+                   .role("value", PdfStyle.style().size(22).bold(true)));
             pdf.page(Page.auto(520).gap(16).anchor("summary")
                 .add(columns(12, metric("On time", "96%"), metric("Target", "95%")),
                      rich().jump("Open the ledger", "ledger")));
@@ -90,9 +90,9 @@ pdf.page(Page.auto(540).add(status, detail));
 
 | Example | Source | Output |
 | --- | --- | --- |
-| Tree layout, six connector examples, column sizing, baselines and gaps | [LayoutExamples.java](src/test/java/io/github/docweavekit/pdf/LayoutExamples.java) · [layout.scss](examples/layout.scss) | [layout.pdf](examples/output/layout.pdf) |
+| Tree layout, six connector examples, column sizing, baselines and gaps | [LayoutExamples.java](src/test/java/io/github/docweavekit/pdf/LayoutExamples.java) · [ReportTheme.java](src/test/java/io/github/docweavekit/pdf/ReportTheme.java) | [layout.pdf](examples/output/layout.pdf) |
 | Vector and raster comparison, gradients, masks and reuse | [SvgComparison.java](src/test/java/io/github/docweavekit/pdf/SvgComparison.java) · [harbor.svg](examples/harbor.svg) | [svg-modes.pdf](examples/output/svg-modes.pdf) |
-| Full-bleed cover, dashboard, clickable contents, three departments | [AnnualReport.java](src/test/java/io/github/docweavekit/pdf/AnnualReport.java) · [report.scss](examples/report.scss) | [annual-report.pdf](examples/output/annual-report.pdf) |
+| Full-bleed cover, dashboard, clickable contents, three departments | [AnnualReport.java](src/test/java/io/github/docweavekit/pdf/AnnualReport.java) · [ReportTheme.java](src/test/java/io/github/docweavekit/pdf/ReportTheme.java) | [annual-report.pdf](examples/output/annual-report.pdf) |
 | Lazy rows, merged headers, page numbers | [Examples.ledger](src/test/java/io/github/docweavekit/pdf/Examples.java) | [ledger.pdf](examples/output/ledger.pdf) |
 | Table edges form a tree, SVG uses a gradient, shadow and references | [Examples.tree](src/test/java/io/github/docweavekit/pdf/Examples.java) · [badge.svg](examples/badge.svg) | [branches.pdf](examples/output/branches.pdf) |
 | Rich links, PDF, Excel and ZIP attachments | [Examples.attachments](src/test/java/io/github/docweavekit/pdf/Examples.java) | [attachments.pdf](examples/output/attachments.pdf) |
@@ -112,7 +112,31 @@ Use `;` between classpath entries on Windows. The HTTP example runs until stoppe
 
 - Each `page(...)` writes completed physical pages immediately. The PDF becomes complete on `close()`. Physical page references, glyph maps, destinations and cross-reference offsets grow with the document.
 - Put a lazy table directly in `Page.add` on a fixed page. Keep column groups, nested tables, individual paragraphs and rowspan groups small. These are measured in memory. A row group that cannot fit an empty page raises an error.
-- Use a registered font for Chinese. SVG defaults to vector PDF forms. Call `svg(file).rasterize(2)` to request a bitmap. Both SVG and SCSS implement [documented subsets](docs/API.md#svg).
+- Use a registered font for Chinese. SVG defaults to vector PDF forms. Call `svg(file).rasterize(2)` to request a bitmap. See [supported SVG features](docs/API.md#svg).
 - PDF attachments use `GoToE`. Excel and ZIP use file annotations. The reader controls opening or saving, and may block either. There are no launch actions or embedded scripts.
 
 See [API details and failure modes](docs/API.md) and [contributor guidance](docs/AI-GUIDE.md).
+
+## Composition and cancellation
+
+Existing method-based layouts can keep their page and table code. Register Java Theme values and use `role("name")` or inline `style(PdfStyle)`. External report stylesheets are removed. SVG retains its own internal styling.
+
+```java
+java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+PdfStats result = PdfWeave.write(java.nio.file.Paths.get("status.pdf"), pdf -> {
+    pdf.cancellationCheck(() -> {
+        if (stop.get()) throw new java.util.concurrent.CancellationException();
+    });
+    pdf.page(Page.a4().add(
+        canvas(36, d -> d.fill(new java.awt.geom.Ellipse2D.Double(0,0,24,24), java.awt.Color.BLUE)),
+        list(text("Prepare"), text("Review")).numbered(),
+        each(java.util.Arrays.asList("East","West"), name -> text(name))));
+});
+```
+
+- Use `fragment`, `when(test, () -> component)` and `each` directly in the page body to stream child blocks. A nested sequence, nested table or nested list must fit its measured container. Supply a fresh source for each rendering. Headers and footers run per physical page. Total page counts require prior knowledge or a separate pass over repeatable data.
+- Use `table(columnsOf(fixed(80), enabled ? percent(30) : null, auto()))` or `columnsOf(items, item -> ...)`. Null column definitions are omitted. Match the resulting cell count in every row.
+- `list(...)` accepts nested components, one-based `numbered(i -> i + ")")`, or vector `bullet(PdfList.Bullet.STAR)`, TRIANGLE and DOT. Size controls marker diameter independently of row height. Gutter, gap, color and offset control placement. Reserve enough gutter for wide labels.
+- `canvas(height, painter)` supplies a temporary Drawing with local top-left coordinates in points. Use fill and stroke with Java2D shapes, text, image, clip and transform. Scoped operations restore graphics state. The callback runs during painting. It must not retain the drawing.
+- One writer per thread and job. The caller's Runnable decides when to throw. No implicit interrupt checks. `progress(stats -> ...)` samples pages and finalization. Read `stats()` after closing for page, component, resource, output byte and timing data. `debug(true)` marks wrapped components, padding and available baselines.
+- Use `PdfWeave.write(path, report)` to cover exceptions in your own callback. With manual open, call `abort()` before closing if application code fails outside the writer. Path publication uses a sibling stage, a last check, then atomic replacement where available and regular replacement otherwise. Caller streams stay open, and incomplete bytes must be discarded. Cancellation cannot interrupt arbitrary blocking callbacks or native decoders. Stop new jobs, signal each active job and wait up to a caller-defined deadline.

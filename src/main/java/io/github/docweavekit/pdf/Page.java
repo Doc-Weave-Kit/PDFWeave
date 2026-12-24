@@ -47,7 +47,7 @@ public final class Page {
         return this;
     }
 
-    public Page css(String classes) {
+    public Page role(String classes) {
         this.classes = classes;
         return this;
     }

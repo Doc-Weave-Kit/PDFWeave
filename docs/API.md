@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [简体中文](API.zh-CN.md) · [AI guide](AI-GUIDE.md)
 
-[Document](#document) · [Components](#components) · [Pages](#pages) · [Text and links](#text-and-links) · [Trees](#trees) · [Tables](#tables) · [SCSS](#scss) · [Fonts](#fonts) · [Images](#images) · [SVG](#svg) · [Attachments](#attachments) · [Streaming](#streaming)
+[Document](#document) · [Components](#components) · [Pages](#pages) · [Text and links](#text-and-links) · [Trees](#trees) · [Tables](#tables) · [Theme](#theme) · [Fonts](#fonts) · [Images](#images) · [SVG](#svg) · [Attachments](#attachments) · [Streaming](#streaming)
 
 All examples assume the imports below. Lengths are PDF points, 72 per inch. Coordinates start at the top left and increase to the right and down. Builders are mutable. Configure them before rendering and use one writer per request.
 
@@ -17,10 +17,10 @@ import java.nio.file.*;
 
 | Call | Behavior |
 | --- | --- |
-| `PdfWeave.open(Path file)` | Creates or truncates the file. Create parent directories first. Owns a buffered stream. |
+| `PdfWeave.open(Path file)` | Stages next to the destination and publishes on successful close. Create the parent directory first. |
 | `PdfWeave.open(OutputStream out)` | Starts a PDF at the current output position. Use an empty stream. Flushes at close and leaves the stream open. |
 | `property(String key, String value)` | Writes a Unicode string to the PDF Info dictionary. Standard keys include `Title`, `Author`, `Subject`, `Keywords` and `Creator`. Custom keys must match `[A-Za-z][A-Za-z0-9_-]{0,79}`. Last write wins. |
-| `scss(Path)`, `scss(String source)` | Adds UTF-8 external rules or source text. Rules affect subsequent pages. |
+| `theme(Theme)` | Adds Java defaults for subsequent pages. |
 | `font(String alias, Path file[, int faceIndex])` | Registers a unique face. Collection indexes start at zero. |
 | `attach(Path)`, `attach(String filename, byte[] data)` | Embeds the file under a unique basename. Register before linking. |
 | `page(Page section)` | Renders immediately. Returns the document for chaining. A fixed section may generate many pages. |
@@ -30,8 +30,8 @@ import java.nio.file.*;
 ```java
 try (PdfWeave pdf = PdfWeave.open(Paths.get("daily.pdf"))) {
     pdf.property("Title", "Daily dispatch").property("CostCenter", "EU-14")
-       .scss(Paths.get("examples/report.scss"))
-       .page(Page.auto(450).add(text("Summary").css("title")));
+       .theme(Theme.theme().role("title", PdfStyle.style().size(22).bold(true)))
+       .page(Page.auto(450).add(text("Summary").role("title")));
 }
 ```
 
@@ -41,8 +41,8 @@ try (PdfWeave pdf = PdfWeave.open(Paths.get("daily.pdf"))) {
 
 ```java
 static Component tile(String team, int count) {
-    return () -> stack(5, text(team).css("label"), text(Integer.toString(count))
-        .css("number")).css("panel");
+    return () -> stack(5, text(team).role("label"), text(Integer.toString(count))
+        .role("number")).role("panel");
 }
 
 static Component dashboard() {
@@ -59,7 +59,7 @@ static Component dashboard() {
 | `columns(double gap, Component... children)` | Equal widths, top aligned, height of the tallest child. The next body block spans the available width. |
 | `columns(double[] weights, double gap, Component... children)` | Subtracts gutters first and divides remaining width by positive weights. Supply one weight per child. |
 | `space(double height)` | Explicit vertical space. Page and group gaps still apply. |
-| `block.css(String classes)` | Replaces the space-separated class list. Pass `"panel dark"` without dots. Applies to text, groups, space, pictures, tables and trees. |
+| `block.role(String classes)` | Replaces the space-separated class list. Pass `"panel dark"` without dots. Applies to text, groups, space, pictures, tables and trees. |
 
 Groups are atomic. For automatic pagination, put long text and tables directly in `Page.add`. Use multiple sections for magazine-style columns that continue on another page.
 
@@ -72,7 +72,7 @@ Groups are atomic. For automatic pagination, put long text and tables directly i
 | `Page.auto(double width)` | One page sized to its content, including margins, header and footer. Oversized content raises an error. |
 | `margin(double)`, `gap(double)` | Uniform margins default to 32 and vertical spacing to 8. Both accept zero. |
 | `add(Component...)` | Appends components in reading order. Repeated calls append more. |
-| `css(String classes)` | Sets the page selector context. Page background and inherited typography apply. Set geometry via page methods. |
+| `role(String classes)` | Sets the page role. Page background and inherited typography apply. Set geometry via page methods. |
 | `anchor(String name)` | Names the first physical page in this section. Names are case-sensitive and unique. The `@` prefix is reserved. |
 | `header(IntFunction<Component>)`, `footer(IntFunction<Component>)` | Evaluated per physical page with a one-based document page number. The returned component is measured and space is reserved. Omit either to hide it. |
 | `cover(Blocks.Picture)` | Scales an image uniformly to cover the media box. Excess is cropped at the center. It does not create body height. |
@@ -80,10 +80,10 @@ Groups are atomic. For automatic pagination, put long text and tables directly i
 
 ```java
 pdf.page(Page.fixed(612, 792).cover(image(Paths.get("cover.jpg")))
-    .at(42, 96, 480, text("Operations").css("title")));
+    .at(42, 96, 480, text("Operations").role("title")));
 pdf.page(Page.a4().anchor("detail")
     .header(n -> text("Operations / EU"))
-    .footer(n -> columns(10, rich().page("Cover", 1), text("Page " + (n - 1)).css("right")))
+    .footer(n -> columns(10, rich().page("Cover", 1), text("Page " + (n - 1)).role("right")))
     .add(text("Results")));
 ```
 
@@ -96,8 +96,8 @@ The callback can offset page numbers or use a custom format. Total pages are unk
 | Method | Effect |
 | --- | --- |
 | `add(String)` | Plain text, with newlines preserved and tabs expanded to four spaces. |
-| `span(String value, String classes)` | Uses the `span` selector and class list. |
-| `bold(String)` | Adds a `span.bold` run. |
+| `span(String value, String classes)` | Uses the span role list. |
+| `bold(String)` | Adds a `bold` run. |
 | `link(String label, String url)` | Absolute HTTP or HTTPS URI with a host. |
 | `jump(String label, String name)` | Named destination in this document. Forward references work. |
 | `page(String label, int pageNumber)` | One-based physical page. Prefer named destinations if page counts vary. |
@@ -126,7 +126,7 @@ Blocks.Picture icon = svg(Paths.get("examples/badge.svg")).width(18).offset(-1, 
 
 ## Trees
 
-Use [LayoutExamples.java](../src/test/java/io/github/docweavekit/pdf/LayoutExamples.java), [layout.scss](../examples/layout.scss) and the [three-page result](../examples/output/layout.pdf) together.
+Use [LayoutExamples.java](../src/test/java/io/github/docweavekit/pdf/LayoutExamples.java), [ReportTheme.java](../src/test/java/io/github/docweavekit/pdf/ReportTheme.java) and the [three-page result](../examples/output/layout.pdf) together.
 
 ```java
 Tree.Node review = node("In review", 42).noWrap()
@@ -143,7 +143,7 @@ Tree flow = tree(node("Requests", review,
 
 | API | Meaning |
 | --- | --- |
-| `tree(root)`, `node(label, children...)` | A tree is a component. Append children with `Node.add(...)`. The overloads accept a label plus a `Number`, or any `Component`. Use `css(classes)` on the tree and individual nodes. |
+| `tree(root)`, `node(label, children...)` | A tree is a component. Append children with `Node.add(...)`. The overloads accept a label plus a `Number`, or any `Component`. Use `role(classes)` on the tree and individual nodes. |
 | `direction(...)` | `TOP_DOWN` (default), `BOTTOM_UP`, `LEFT_RIGHT` or `RIGHT_LEFT`. Text stays upright. |
 | `align(...)`, `nodeAlign(...)` | Place the tree within the available width and each node across its subtree respectively. Both default to `CENTER`. `LEFT` and `RIGHT` select the low and high ends of the cross axis for nodes. |
 | `levelAlign(...)` | `START`, `MIDDLE` (default) or `END` along the direction of growth within each level. Node content defaults to centered text and middle vertical alignment. |
@@ -163,7 +163,7 @@ Tree flow = tree(node("Requests", review,
 `table(double... weights)` creates a full-width grid. Weights are proportions. `table(2, 1, 1)` gives the first column half of the usable width.
 
 ```java
-Table t = table(2, 1, 1).css("ledger").repeatHeader(true)
+Table t = table(2, 1, 1).role("ledger").repeatHeader(true)
     .header(cell("Team").rowspan(2), cell("Requests").colspan(2))
     .header("Closed", "Open")
     .row(cell("Service"), cell("30"), cell("2").background("#ffead7"))
@@ -181,7 +181,7 @@ pdf.page(Page.a4().add(t));
 | `cells(String...)` | Constructs a `Blocks.Cell[]` for a mapper. |
 | `cell(String)`, `cell(Component)` | Wraps text or a component, including a picture, nested table or stack. |
 | `colspan(int)`, `rowspan(int)` | Positive counts including the current column or row. Omit occupied cells in subsequent rows. |
-| `Cell.css(String)` | Selects `td` or `th` classes. |
+| `Cell.role(String)` | Selects `td` or `th` classes. |
 | `background(String)` | Overrides just the cell fill. `transparent` clears it. |
 | `border(boolean, Side...)` | Overrides the selected edges. Omit sides to set all. Later calls override earlier calls on the same side. |
 
@@ -208,33 +208,31 @@ Table exact = table(fixed(80), fixed(160)).width(240).row("Item", "Amount");
 - `width(points)` fixes the outer width. `widthPercent(p)` takes a percentage of the enclosing content area, with `0 < p <= 100`. The last width call wins. The default position is left. `center()` centers each fragment.
 - Pass typed columns individually or as `Column[]`. Percentages use the grid width after subtracting table padding. At 500 pt available, the example yields a 450 pt table and a 400 pt grid. Columns are 80, 100, 200 and 20 pt. At most one `auto()` can claim the positive remainder. No data scan is needed.
 - Without `auto()` the columns must fill the grid. Pure percentages must total 100. If fixed columns are present and the table width is omitted, the grid width is the fixed sum divided by one minus the percentage fraction. Other grids default to available width. The table must fit its container.
-- All blocks, nodes and cells inherit `padding(all)`, `padding(vertical, horizontal)`, `padding(top, right, bottom, left)` and `paddingTop/Right/Bottom/Left(pt)`. Table padding surrounds the grid on each fragment. `cellPadding(...)` and `cellPaddingTop/Right/Bottom/Left(pt)` apply to headers and body cells. Per side, the individual cell overrides the table default, which overrides SCSS.
-- By default single-row text cells share the first baseline. Row sizing accommodates the maximum space above and below it, including padding. Rowspans and content without a baseline fall back to middle alignment. Specify `vertical-align` in SCSS to change this. For an optical correction, use a small offset.
+- All blocks, nodes and cells inherit `padding(all)`, `padding(vertical, horizontal)`, `padding(top, right, bottom, left)` and `paddingTop/Right/Bottom/Left(pt)`. Table padding surrounds the grid on each fragment. `cellPadding(...)` and `cellPaddingTop/Right/Bottom/Left(pt)` apply to headers and body cells. Per side, the individual cell overrides the table default, which overrides Theme.
+- By default single-row text cells share the first baseline. Row sizing accommodates the maximum space above and below it, including padding. Rowspans and content without a baseline fall back to middle alignment. Specify `vertical-align` in Theme to change this. For an optical correction, use a small offset.
 
-## SCSS
+## Theme
 
-Load UTF-8 files with `scss(Paths.get("report.scss"))`. The string overload takes source. Variables are global to the document and expand when read. Define them before use. Supports block comments, line comments, comma lists, nested descendant selectors, `&`, universal selectors, element names and multiple classes. Classes take precedence over element names. Equal specificity uses later source order, then cell overrides apply.
+Styles and themes are immutable. Inherited text settings come first. Apply element and role definitions in registration order, followed by block inline styles and explicit padding. Derive reusable variants with explicit false for bold or wrap. A role is a plain name. Use within to restrict a default to an enclosing role.
 
-```scss
-$rule: #cad9d7;
-.ledger {
-  td, th { padding: 6 8; border: 0.5 solid $rule; }
-  th { background-color: #10334a; color: white; }
-  td {
-    &.total { font-weight: bold; text-align: right; }
-    &.branch { border-style: none; border-top-style: solid; }
-  }
-}
+```java
+PdfStyle base = PdfStyle.style().color("#112f45").size(12);
+Theme report = Theme.theme()
+    .element("page", base)
+    .role("heading", base.derive(PdfStyle.style().size(22).bold(true)))
+    .within("ledger", "td", "amount", PdfStyle.style().set("text-align", "right"));
+pdf.theme(report).page(Page.a4().add(text("Summary").role("heading"),
+    text("Details").style(base.bold(false))));
 ```
 
-| Selectors | Scope |
+| Elements | Scope |
 | --- | --- |
 | `page` | Background and inherited type settings |
 | `stack`, `columns`, `space`, `image`, `table`, `text` | Block box and text settings |
 | `tree`, `node`, `connector` | Both nodes and connectors resolve directly under the tree. |
 | `tr` | Parent context for inherited text settings |
 | `th`, `td` | Header or body box. Contains a component, usually `text`. Default padding 5. |
-| `span`, `span.bold`, `span.link` | Runs within text. Use font, text color and background properties. |
+| `span`, `bold`, `link` | Runs within text. Use font, text color and background properties. |
 
 | Property | Values |
 | --- | --- |
@@ -254,7 +252,7 @@ $rule: #cad9d7;
 
 Use lowercase hyphenated enum values such as `left-right` and `hollow-triangle`.
 
-Bare lengths, `pt` and `px` have the same numeric scale. This parser does not compile general Sass. Imports, mixins, functions, arithmetic, CSS layout, pseudo-selectors and media queries are unsupported. Use Java for conditional layout.
+Bare lengths, pt and px have the same numeric scale. Use PdfStyle.set for the properties above.
 
 ## Fonts
 
@@ -262,7 +260,8 @@ Bare lengths, `pt` and `px` have the same numeric scale. This parser does not co
 pdf.font("Body", Paths.get("Body-Regular.ttf"))
    .font("Body-Bold", Paths.get("Body-Bold.ttf"))
    .font("Han", Paths.get("NotoSansCJK-Regular.ttc"), 2)
-   .scss("page { font-family: Body; } span.han { font-family: Han; }");
+   .theme(Theme.theme().element("page", PdfStyle.style().font("Body"))
+       .role("han", PdfStyle.style().font("Han")));
 pdf.page(Page.auto(520).add(rich().bold("Trend  ").span("月度趋势", "han")));
 ```
 
@@ -303,7 +302,7 @@ The [two-page example](../examples/output/svg-modes.pdf) uses [harbor.svg](../ex
 | Viewport and geometry | Nested svg, viewBox, preserveAspectRatio alignment, meet, slice, none, percentage geometry, g, rect, circle, ellipse, line, polygon, polyline and path |
 | Paths and transforms | Absolute and relative M L H V C S Q T A Z, including compact arc flags. translate, scale, rotate, matrix, skewX and skewY |
 | References and markers | defs, symbol, use, href, xlink:href, marker-start/mid/end, auto and auto-start-reverse. References must use local IDs. |
-| Styling | Internal CSS and inline declarations, element, ID, compound class, descendant and child selectors, specificity, inherit, currentColor, HEX, RGB(A), HSL(A) and common named colors. Separate from report SCSS. |
+| Styling | Internal CSS and inline declarations, element, ID, compound class, descendant and child selectors, specificity, inherit, currentColor, HEX, RGB(A), HSL(A) and common named colors. Separate from report Theme. |
 | Paint | Fill, stroke, evenodd, caps, joins, dashes and offsets, non-scaling strokes, group opacity and simple tiled patterns |
 | Gradients | Linear and focal radial gradients, multiple stops, stop opacity, linked gradients, gradientTransform, object bounds and user space. Linear gradients also support repeat and reflect. |
 | Compositing | clipPath, luminance and alpha masks, PDF transparency groups and soft masks. Inlined base64 PNG, JPEG, GIF and BMP data. |
@@ -337,4 +336,28 @@ A non-seekable stream works. Output is sequential, with a classic xref at close,
 
 Memory includes current page operations, measured blocks, one paragraph's lines, active row groups, image buffers, fonts, attachment input during compression, object offsets, page IDs and named destinations. Avoid prebuilding millions of `row` calls. See [LargeTable.java](../src/test/java/io/github/docweavekit/pdf/LargeTable.java). Classic xref offsets are limited to ten digits.
 
-Invalid dimensions, grids, links or unsupported inputs can throw `IllegalArgumentException`. File access and closing may throw `IOException`. Stream writes may throw `UncheckedIOException`. Discard partial output after any error. Use a temporary file and rename after successful close when publishing must be atomic. A closed writer cannot be reused.
+Invalid dimensions, grids, links or unsupported inputs can throw `IllegalArgumentException`. File access and closing may throw `IOException`. Stream writes may throw `UncheckedIOException`. Discard partial output after any error. Prefer PdfWeave.write(path, report) for automatic cleanup on application failure. A closed writer cannot be reused.
+
+## Composition and cancellation
+
+Existing method-based layouts can keep their page and table code. Register Java Theme values and use `role("name")` or inline `style(PdfStyle)`. External report stylesheets are removed. SVG retains its own internal styling.
+
+```java
+java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+PdfStats result = PdfWeave.write(java.nio.file.Paths.get("status.pdf"), pdf -> {
+    pdf.cancellationCheck(() -> {
+        if (stop.get()) throw new java.util.concurrent.CancellationException();
+    });
+    pdf.page(Page.a4().add(
+        canvas(36, d -> d.fill(new java.awt.geom.Ellipse2D.Double(0,0,24,24), java.awt.Color.BLUE)),
+        list(text("Prepare"), text("Review")).numbered(),
+        each(java.util.Arrays.asList("East","West"), name -> text(name))));
+});
+```
+
+- Use `fragment`, `when(test, () -> component)` and `each` directly in the page body to stream child blocks. A nested sequence, nested table or nested list must fit its measured container. Supply a fresh source for each rendering. Headers and footers run per physical page. Total page counts require prior knowledge or a separate pass over repeatable data.
+- Use `table(columnsOf(fixed(80), enabled ? percent(30) : null, auto()))` or `columnsOf(items, item -> ...)`. Null column definitions are omitted. Match the resulting cell count in every row.
+- `list(...)` accepts nested components, one-based `numbered(i -> i + ")")`, or vector `bullet(PdfList.Bullet.STAR)`, TRIANGLE and DOT. Size controls marker diameter independently of row height. Gutter, gap, color and offset control placement. Reserve enough gutter for wide labels.
+- `canvas(height, painter)` supplies a temporary Drawing with local top-left coordinates in points. Use fill and stroke with Java2D shapes, text, image, clip and transform. Scoped operations restore graphics state. The callback runs during painting. It must not retain the drawing.
+- One writer per thread and job. The caller's Runnable decides when to throw. No implicit interrupt checks. `progress(stats -> ...)` samples pages and finalization. Read `stats()` after closing for page, component, resource, output byte and timing data. `debug(true)` marks wrapped components, padding and available baselines.
+- Use `PdfWeave.write(path, report)` to cover exceptions in your own callback. With manual open, call `abort()` before closing if application code fails outside the writer. Path publication uses a sibling stage, a last check, then atomic replacement where available and regular replacement otherwise. Caller streams stay open, and incomplete bytes must be discarded. Cancellation cannot interrupt arbitrary blocking callbacks or native decoders. Stop new jobs, signal each active job and wait up to a caller-defined deadline.

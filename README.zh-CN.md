@@ -2,7 +2,7 @@
 
 [English](README.md) · [中文 API](docs/API.zh-CN.md) · [中文 AI 指南](docs/AI-GUIDE.zh-CN.md) · [六页完整报表](examples/output/annual-report.pdf)
 
-用 Java 组件生成 PDF 1.7。目标版本为 Java 8，生产代码和测试代码都只使用 JDK。所有布局都写在 Java 中，样式可以从外部 SCSS 文件加载。一个文档里能混用不同宽度的固定页和自适应高度页。
+用 Java 组件生成 PDF 1.7。目标版本为 Java 8，生产代码和测试代码都只使用 JDK。所有布局都写在 Java 中，可复用样式由不可变的 Java 主题提供。一个文档里能混用不同宽度的固定页和自适应高度页。
 
 [![报表第二页，双栏汇总与月度趋势](examples/overview.png)](examples/output/annual-report.pdf)
 
@@ -31,15 +31,17 @@ import java.nio.file.Paths;
 
 public class Review {
     static Component metric(String label, String value) {
-        return () -> stack(4, text(label), text(value).css("value")).css("card");
+        return () -> stack(4, text(label), text(value).role("value")).role("card");
     }
 
     public static void main(String[] args) throws Exception {
         try (PdfWeave pdf = PdfWeave.open(Paths.get("review.pdf"))) {
             pdf.font("Han", Paths.get("NotoSansCJK-Regular.ttc"), 2)
                .property("Title", "月度报告")
-               .scss("page { font-family: Han; } .card { padding: 12; "
-                   + "background: #eaf6f2; .value { font-size: 22; } }");
+               .theme(Theme.theme()
+                   .element("page", PdfStyle.style().font("Han"))
+                   .role("card", PdfStyle.style().background("#eaf6f2").set("padding","12"))
+                   .role("value", PdfStyle.style().size(22).bold(true)));
             pdf.page(Page.auto(520).anchor("summary").add(
                 columns(12, metric("按时完成", "96%"), metric("目标", "95%")),
                 rich().jump("查看明细", "detail")));
@@ -79,9 +81,9 @@ pdf.page(Page.auto(540).add(status, detail));
 
 | 功能 | 源码 | 生成结果 |
 | --- | --- | --- |
-| 独立树、六种连线示例、混合列宽、基线和行间距 | [LayoutExamples.java](src/test/java/io/github/docweavekit/pdf/LayoutExamples.java) · [layout.scss](examples/layout.scss) | [layout.pdf](examples/output/layout.pdf) |
+| 独立树、六种连线示例、混合列宽、基线和行间距 | [LayoutExamples.java](src/test/java/io/github/docweavekit/pdf/LayoutExamples.java) · [ReportTheme.java](src/test/java/io/github/docweavekit/pdf/ReportTheme.java) | [layout.pdf](examples/output/layout.pdf) |
 | 矢量和位图对照、渐变、透明蒙版与复用 | [SvgComparison.java](src/test/java/io/github/docweavekit/pdf/SvgComparison.java) · [harbor.svg](examples/harbor.svg) | [svg-modes.pdf](examples/output/svg-modes.pdf) |
-| 全图封面、浮动标题、双栏汇总、12 个月趋势、可点击目录和三个部门的三栏明细 | [AnnualReport.java](src/test/java/io/github/docweavekit/pdf/AnnualReport.java) · [外部样式](examples/report.scss) | [annual-report.pdf](examples/output/annual-report.pdf) |
+| 全图封面、浮动标题、双栏汇总、12 个月趋势、可点击目录和三个部门的三栏明细 | [AnnualReport.java](src/test/java/io/github/docweavekit/pdf/AnnualReport.java) · [ReportTheme.java](src/test/java/io/github/docweavekit/pdf/ReportTheme.java) | [annual-report.pdf](examples/output/annual-report.pdf) |
 | 迭代器读取、跨行跨列表头、自动分页、页码 | [Examples.ledger](src/test/java/io/github/docweavekit/pdf/Examples.java) | [ledger.pdf](examples/output/ledger.pdf) |
 | 用单元格边框画树，SVG 渐变、阴影和复用 | [Examples.tree](src/test/java/io/github/docweavekit/pdf/Examples.java) · [SVG](examples/badge.svg) | [branches.pdf](examples/output/branches.pdf) |
 | 网页、内嵌 PDF、Excel、ZIP | [Examples.attachments](src/test/java/io/github/docweavekit/pdf/Examples.java) | [attachments.pdf](examples/output/attachments.pdf) |
@@ -101,5 +103,29 @@ Windows 下把 classpath 分隔符改为分号。HTTP 示例启动后持续运�
 
 - 每个物理页完成后就写出，关闭文档时写入字体、页面树、跳转目标和交叉引用。页引用、对象偏移和字形映射仍会随文档增长。
 - 长表用固定页并直接传入 `Page.add`，数据通过 `rows` 延迟读取。并排栏、嵌套表格、单个段落和跨行组都要整体测量。单组过高会抛错。
-- SCSS 和 SVG 都有明确的[支持范围](docs/API.zh-CN.md)。SVG 默认保留矢量，调用 `svg(file).rasterize(2)` 可显式转为位图。中文需要注册相应字体。
+- SVG 有明确的[支持范围](docs/API.zh-CN.md)。SVG 默认保留矢量，调用 `svg(file).rasterize(2)` 可显式转为位图。中文需要注册相应字体。
 - 内嵌 PDF 使用 `GoToE`。Excel 和 ZIP 使用文件附件批注。阅读器可能要求确认、另存或阻止打开。请下载示例后用桌面阅读器测试。
+
+## 组件、取消与发布
+
+已有 Java 页面和表格可以继续使用。将外部报表样式迁入 Java Theme，使用 `role("name")` 或内联 `style(PdfStyle)`。SVG 自身的内部样式保留。
+
+```java
+java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+PdfStats result = PdfWeave.write(java.nio.file.Paths.get("status.pdf"), pdf -> {
+    pdf.cancellationCheck(() -> {
+        if (stop.get()) throw new java.util.concurrent.CancellationException();
+    });
+    pdf.page(Page.a4().add(
+        canvas(36, d -> d.fill(new java.awt.geom.Ellipse2D.Double(0,0,24,24), java.awt.Color.BLUE)),
+        list(text("Prepare"), text("Review")).numbered(),
+        each(java.util.Arrays.asList("East","West"), name -> text(name))));
+});
+```
+
+- 在页面顶层用 `fragment`、`when(test, () -> component)`、`each` 逐块渲染。嵌套组合、列表和表格需要整体测量并能放入容器。每次渲染提供新的数据源。页眉、页脚按实际页执行，总页数需要预先知道或使用可重复数据另行统计。
+- 用 `table(columnsOf(fixed(80), enabled ? percent(30) : null, auto()))` 或 `columnsOf(items, item -> ...)` 组合表格列。跳过 null 列，单元格数量也需相应调整。
+- `list(...)` 支持嵌套组件、从 1 开始的 `numbered(i -> i + ")")`，以及 `bullet(PdfList.Bullet.STAR)`、TRIANGLE 和 DOT 矢量标记。size 不改变行高，gutter、gap、color、offset 控制预留宽度、间距、颜色和偏移。较宽编号需要预留足够空间。
+- `canvas(height, painter)` 提供临时 Drawing。局部左上角为原点，单位为磅。支持 Java2D 形状填充和描边、文字、图片、裁剪和变换。作用域结束后恢复图形状态。绘制回调结束后不可继续使用 Drawing。
+- 每个任务独立使用写入器。仅执行用户提供的 Runnable，是否检测中断、抛出什么异常均由调用方决定。`progress` 节流报告页面与收尾进度，关闭后用 `stats()` 查看页数、组件、资源、字节和耗时。`debug(true)` 显示组件名称、内外边界和可用的基线。
+- 推荐使用 `PdfWeave.write(path, report)` 覆盖业务回调异常。手动 open 时若业务在写入器之外失败，应先 `abort()` 再关闭。路径输出在同目录暂存，最后检查后优先原子替换，不支持时普通移动。调用方的流不会被关闭，失败后需丢弃残缺内容。阻塞回调与原生解码器无法保证立即停止。停机时先停止接单，通知每个任务，再限时等待。

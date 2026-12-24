@@ -10,7 +10,7 @@ public final class LargeTable {
     public static void main(String[] args) throws Exception {
         int count = args.length == 0 ? 100000 : Integer.parseInt(args[0]);
         try (PdfWeave pdf = PdfWeave.open(Paths.get("target/large.pdf"))) {
-            pdf.scss(Paths.get("examples/report.scss"));
+            pdf.theme(ReportTheme.report());
             Table t =
                     table(1, 1, 1)
                             .header("Row", "Region", "Amount")
