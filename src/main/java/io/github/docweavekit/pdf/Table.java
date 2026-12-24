@@ -13,6 +13,23 @@ public final class Table extends Block<Table> {
     private final Column.Grid grid;
     private double width, percent;
     private boolean center;
+    private PdfStyle headerStyle, bodyStyle, alternate;
+
+    public Table headerStyle(PdfStyle first, PdfStyle... rest) {
+        headerStyle = PdfStyle.combine(first,rest);
+        return this;
+    }
+
+    public Table bodyStyle(PdfStyle first, PdfStyle... rest) {
+        bodyStyle = PdfStyle.combine(first,rest);
+        return this;
+    }
+
+    public Table alternateBackground(String color) {
+        alternate = PdfStyle.style().background(color);
+        return this;
+    }
+
 
     private static final class Insets extends Padded<Insets> {}
 
@@ -187,7 +204,19 @@ public final class Table extends Block<Table> {
                         });
     }
 
-    private Iterator<Cell[]> body() {
+    private static final class Rows implements Iterator<Cell[]> {
+        final Iterator<Cell[]> input;
+        long number;
+        Rows(Iterator<Cell[]> input) { this.input = input; }
+        public boolean hasNext() { return input.hasNext(); }
+        public Cell[] next() { number++; return input.next(); }
+    }
+
+    private Rows body() {
+        return new Rows(source());
+    }
+
+    private Iterator<Cell[]> source() {
         return new Iterator<Cell[]>() {
             int index = 0;
             Iterator<Cell[]> current = Collections.<Cell[]>emptyList().iterator();
@@ -207,7 +236,7 @@ public final class Table extends Block<Table> {
 
     private Box head(PdfWeave pdf, Style s, double[] x) {
         List<Box> list = new ArrayList<>();
-        Iterator<Cell[]> it = headers.iterator();
+        Rows it = new Rows(headers.iterator());
         while (it.hasNext()) list.add(group(pdf, s, x, it, true));
         return Box.stack(list, 0);
     }
@@ -217,8 +246,16 @@ public final class Table extends Block<Table> {
         List<Box> all = new ArrayList<>();
         double[] x = gridOffsets(w);
         all.add(head(pdf, s, x));
-        Iterator<Cell[]> it = body();
-        while (it.hasNext()) all.add(group(pdf, s, x, it, false));
+        Rows it = body();
+        double height = all.get(0).h;
+        while (it.hasNext()) {
+            Box group = group(pdf, s, x, it, false);
+            height += group.h;
+            if (s.height(height) > pdf.atomicLimit + .001)
+                throw rowError(pdf,it,"atomic table requires at least " + PdfOutput.n(s.height(height))
+                        + " pt, available at most " + PdfOutput.n(pdf.atomicLimit) + " pt");
+            all.add(group);
+        }
         return Box.stack(all, 0);
     }
 
@@ -228,12 +265,13 @@ public final class Table extends Block<Table> {
         double w = outer(s, f.width), dx = center ? (f.width - w) / 2 : 0;
         double[] x = gridOffsets(s.inner(w));
         Box header = head(f.pdf, s, x);
-        Iterator<Cell[]> it = body();
+        Rows it = body();
         List<Box> part = new ArrayList<>();
         part.add(header);
         double h = header.h;
         boolean hasRow = false;
         while (it.hasNext()) {
+            long firstRow = it.number+1;
             Box b = group(f.pdf, s, x, it, false);
             if (s.height(h + b.h) > f.remaining() + .001) {
                 if (hasRow) {
@@ -245,10 +283,10 @@ public final class Table extends Block<Table> {
                         h = header.h;
                     }
                 }
-                f.next();
-                if (s.height(h + b.h) > f.remaining() + .001)
-                    throw new IllegalArgumentException(
-                            "Table row group including header exceeds a page");
+                String detail = ", row " + firstRow + ", header " + PdfOutput.n(h) + " pt";
+                double required = s.height(h + b.h);
+                f.next(required, detail);
+                if (required > f.remaining() + .001) throw f.exceeds(required, detail);
             }
             part.add(b);
             h += b.h;
@@ -274,9 +312,14 @@ public final class Table extends Block<Table> {
         }
     }
 
+    private IllegalArgumentException rowError(PdfWeave pdf, Rows rows, String message) {
+        return new IllegalArgumentException(label() + ", page " + (pdf.pageCount()+1)
+                + ", row " + rows.number + ": " + message);
+    }
+
     // Extend the group until every open rowspan closes. Each row is a lower bound
     // on its end position, including the constraints imposed by earlier spans.
-    private Box group(PdfWeave pdf, Style s, double[] x, Iterator<Cell[]> it, boolean header) {
+    private Box group(PdfWeave pdf, Style s, double[] x, Rows it, boolean header) {
         int[] until = new int[x.length - 1];
         List<Slot> slots = new ArrayList<>();
         List<Double> y = new ArrayList<>();
@@ -285,7 +328,7 @@ public final class Table extends Block<Table> {
         int end = 1;
         for (int r = 0; r < end; r++) {
             pdf.out.checkpoint();
-            if (!it.hasNext()) throw new IllegalArgumentException("Unfinished rowspan");
+            if (!it.hasNext()) throw rowError(pdf,it,"Unfinished rowspan");
             int first = slots.size();
             double ascent = 0, descent = 0;
             int col = 0;
@@ -294,14 +337,15 @@ public final class Table extends Block<Table> {
                 pdf.out.checkpoint();
                 while (col < until.length && until[col] > r) col++;
                 if (cell.cols > until.length - col || cell.rows > Integer.MAX_VALUE - r)
-                    throw new IllegalArgumentException("Cell outside grid");
+                    throw rowError(pdf,it,"Cell outside grid");
                 int stop = r + cell.rows;
                 for (int k = col; k < col + cell.cols; k++) {
-                    if (until[k] > r) throw new IllegalArgumentException("Overlapping spans");
+                    if (until[k] > r) throw rowError(pdf,it,"Overlapping spans");
                     until[k] = stop;
                 }
                 end = Math.max(end, stop);
-                Style st = cell.style(pdf, row, header, defaults);
+                Style st = cell.style(pdf, row, header, defaults,
+                        header ? headerStyle : bodyStyle, !header && it.number%2==0 ? alternate : null);
                 double width = x[col + cell.cols] - x[col];
                 Box content =
                         cell.value
@@ -319,7 +363,7 @@ public final class Table extends Block<Table> {
                 col += cell.cols;
             }
             for (int v : until)
-                if (v <= r) throw new IllegalArgumentException("Incomplete table row");
+                if (v <= r) throw rowError(pdf,it,"Incomplete table row");
             if (ascent > 0) {
                 for (int i = first; i < slots.size(); i++) {
                     Slot a = slots.get(i);
@@ -330,6 +374,8 @@ public final class Table extends Block<Table> {
                 }
             }
             y.add(Math.max(y.get(r) + ascent + descent, minimum.getOrDefault(r + 1, 0d)));
+            if (r + 1 < end && y.get(r+1) > pdf.atomicLimit + .001)
+                throw rowError(pdf,it,"rowspan exceeds body height " + pdf.atomicLimit + " pt");
         }
         return new Box(
                 y.get(end),

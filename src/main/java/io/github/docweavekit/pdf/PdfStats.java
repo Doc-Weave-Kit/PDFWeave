@@ -13,7 +13,7 @@ public final class PdfStats {
         bytes = pdf.out.size();
         components = pdf.components;
         elapsedMillis = (System.nanoTime()-pdf.started)/1000000;
-        layoutMillis = pdf.layoutNanos/1000000;
+        layoutMillis = pdf.currentLayoutNanos()/1000000;
         paintMillis = pdf.paintNanos/1000000;
         writeMillis = pdf.writeNanos/1000000;
     }

@@ -71,8 +71,11 @@ final class CanvasChecks {
                 check(width>22 && width<50,"mixed advance");
                 d.text("A广州B",0,0,width,mixed.noWrap());
             })));
+            pdf.page(Page.auto(117.5).margin(10).add(text("广州上海北京杭州南京苏州深圳").style(mixed).justify()));
         });
         String mixedPdf = load("mixed.pdf");
+        Matcher kids = Pattern.compile("/Kids \\[([0-9]+) 0 R ([0-9]+) 0 R").matcher(mixedPdf);
+        check(kids.find() && content(mixedPdf,kids.group(2)).contains("] TJ"),"CJK gap expansion");
         check(mixedPdf.contains("/Helvetica") && mixedPdf.contains("/ToUnicode"),"both fonts used");
     }
 }

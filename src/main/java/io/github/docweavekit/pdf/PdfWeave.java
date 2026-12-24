@@ -22,7 +22,7 @@ public final class PdfWeave implements AutoCloseable {
     private final Map<String, String> info = new LinkedHashMap<>();
     private final OutputStream owned;
     private final int tree;
-    private boolean closed, failed;
+    private boolean closed, failed, embedding;
 
     private Path stage, destination;
     private java.util.function.Consumer<PdfStats> progress;
@@ -30,6 +30,15 @@ public final class PdfWeave implements AutoCloseable {
     final long started = System.nanoTime();
     long components, layoutNanos, paintNanos, writeNanos;
     boolean debug;
+    double atomicLimit = 14400;
+    private long layoutStart, previousWork;
+    private boolean layingOut;
+
+    long currentLayoutNanos() {
+        return layoutNanos + (layingOut ? Math.max(0, System.nanoTime() - layoutStart
+                - (paintNanos + writeNanos - previousWork)) : 0);
+    }
+
     private String phase = "rendering";
 
     public static PdfWeave open(Path file) throws IOException {
@@ -102,7 +111,7 @@ public final class PdfWeave implements AutoCloseable {
     }
 
     private void check() {
-        if (closed || failed) throw new IllegalStateException("Document unavailable");
+        if (closed || failed || embedding) throw new IllegalStateException("Document unavailable");
     }
 
     public PdfWeave property(String key, String value) {
@@ -134,37 +143,61 @@ public final class PdfWeave implements AutoCloseable {
         return this;
     }
 
+    @FunctionalInterface
+    public interface Attachment {
+        void write(OutputStream output) throws IOException;
+    }
+
     public PdfWeave attach(Path path) throws IOException {
         check();
         try (InputStream input = Files.newInputStream(path)) {
-            ByteArrayOutputStream data = new ByteArrayOutputStream();
-            byte[] buffer = new byte[32768];
-            for (int n; (n=input.read(buffer)) != -1;) {
-                out.checkpoint();
-                data.write(buffer,0,n);
-            }
-            return attach(path.getFileName().toString(), data.toByteArray());
+            return attach(path.getFileName().toString(), input);
         } catch (IOException | RuntimeException | Error e) {
             failed = true;
             throw e;
         }
     }
 
-    public PdfWeave attach(String filename, byte[] data) {
-        check();
-        try { return embedFile(filename,data); }
-        catch (RuntimeException | Error e) { failed = true; throw e; }
+    /** Reads to EOF without closing the caller's input. */
+    public PdfWeave attach(String filename, InputStream input) throws IOException {
+        return attach(filename, output -> {
+            byte[] buffer = new byte[32768];
+            while (true) {
+                out.checkpoint();
+                int n = input.read(buffer);
+                if (n < 0) break;
+                output.write(buffer,0,n);
+            }
+        });
     }
 
-    private PdfWeave embedFile(String filename, byte[] data) {
-        if (filename.trim().isEmpty()
-                || filename.contains("/")
-                || filename.contains("\\")
-                || files.containsKey(filename))
-            throw new IllegalArgumentException("Invalid or duplicate filename");
-        int id =
-                out.stream(
-                        "/Type /EmbeddedFile /Params << /Size " + data.length + " >>", data, true);
+    public PdfWeave attach(String filename, byte[] data) {
+        try { return attach(filename, output -> output.write(data)); }
+        catch (IOException e) { throw new UncheckedIOException(e); }
+    }
+
+    /** The producer may close its scoped stream, but cannot re-enter the PDF writer. */
+    public PdfWeave attach(String filename, Attachment source) throws IOException {
+        check();
+        embedding = true;
+        long start = System.nanoTime();
+        try {
+            if (filename.trim().isEmpty() || filename.contains("/") || filename.contains("\\")
+                    || files.containsKey(filename))
+                throw new IllegalArgumentException("Invalid or duplicate filename");
+            int id = out.attachment(Objects.requireNonNull(source));
+            registerFile(filename, id);
+            return this;
+        } catch (IOException | RuntimeException | Error e) {
+            failed = true;
+            throw e;
+        } finally {
+            embedding = false;
+            writeNanos += System.nanoTime()-start;
+        }
+    }
+
+    private void registerFile(String filename, int id) {
         files.put(
                 filename,
                 out.object(
@@ -177,23 +210,26 @@ public final class PdfWeave implements AutoCloseable {
                                 + " /UF "
                                 + ref(id)
                                 + " >> >>"));
-        return this;
     }
 
     public PdfWeave page(Page page) {
         check();
         try {
             out.checkpoint();
-            long start = System.nanoTime(), previous = paintNanos+writeNanos;
-            Flow f = new Flow(this, page);
-            for (Component item : page.body) {
-                out.checkpoint();
-                components++;
-                item.render().flow(f);
+            layoutStart = System.nanoTime();
+            previousWork = paintNanos + writeNanos;
+            layingOut = true;
+            atomicLimit = (page.height == 0 ? 14400 : page.height) - 2*page.margin;
+            try {
+                Flow f = new Flow(this, page);
+                f.render(page.body);
+                f.finish();
+                return this;
+            } finally {
+                layoutNanos = currentLayoutNanos();
+                layingOut = false;
+                atomicLimit = 14400;
             }
-            f.emit();
-            layoutNanos += System.nanoTime()-start-(paintNanos+writeNanos-previous);
-            return this;
         } catch (RuntimeException | Error ex) {
             failed = true;
             throw ex;
@@ -285,6 +321,7 @@ public final class PdfWeave implements AutoCloseable {
 
     @Override
     public void close() throws IOException {
+        if (embedding) throw new IllegalStateException("Cannot close inside an attachment");
         if (closed) return;
         closed = true;
         try {

@@ -48,6 +48,8 @@ public abstract class Padded<T extends Padded<T>> {
         return set(3, v);
     }
 
+    final boolean hasPadding() { return insets != null; }
+
     final void applyPadding(Style s) {
         if (insets != null) for (int i = 0; i < 4; i++) if (insets[i] >= 0) s.pad[i] = insets[i];
     }

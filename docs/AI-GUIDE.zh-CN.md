@@ -4,11 +4,11 @@
 
 ## 生成报表
 
-1. 导入 `io.github.docweavekit.pdf.*` 和 `import static io.github.docweavekit.pdf.Blocks.*;`。公开类型包括 PdfWeave、Page、Component、Table、Column、Tree、Connector、Padded 和 Blocks 内的嵌套类型。先核对 [AnnualReport.java](../src/test/java/io/github/docweavekit/pdf/AnnualReport.java) 的实际方法。
+1. 导入 `io.github.docweavekit.pdf.*` 和 `import static io.github.docweavekit.pdf.Blocks.*;`。公开类型包括 PdfWeave、Page、Component、Table、DataTable、DataColumn、Column、Tree、Connector、Padded 和 Blocks 内的嵌套类型。先核对 [AnnualReport.java](../src/test/java/io/github/docweavekit/pdf/AnnualReport.java) 的实际方法。
 2. 用 try-with-resources 管理文档。在使用字体、样式和附件之前完成注册。HTTP 先设置响应头，再把响应流直接交给 PdfWeave。由容器负责关闭响应流。
 3. 将重复布局提取为返回 Component 的 Java 函数，使用普通参数传递数据。内容、页面尺寸和条件判断留在 Java，共享外观放进[ReportTheme.java](../src/test/java/io/github/docweavekit/pdf/ReportTheme.java)。
 4. 汇总页使用 `Page.auto(width)`，并排栏、图表、通栏表格作为同级块依次添加。封面独立使用固定页、cover 和 at。重复页眉页脚使用 header 和 footer 回调。
-5. 数据库游标可通过 `Page.a4().add(table(...).rows(cursor, row -> cells(...)))` 消费。调用方管理游标生命周期，不要为统计页数先收集所有数据。嵌套组件整体排版，跨行组应能放入单页，下一行省略已占列。
+5. 数据库游标可通过 `Page.a4().add(table(...).rows(cursor, row -> cells(...)))` 消费。调用方管理游标生命周期，不要为统计页数先收集所有数据。stack 和分栏整体排版，flow 可以跨页，跨行组应能放入单页，下一行省略已占列。
 6. 目录用稳定的 anchor 和 jump。分页可变时避免硬编码页码。关闭时所有链接都要能解析。内嵌文件用 attachment，网页用 link。
 7. 对 WinAnsi 之外的文本注册有嵌入授权的字体，用类名明确选择多语言片段的字体。用真实文本检查缺字。SVG 默认通过 `svg(file)` 或 `svg(xml)` 绘制矢量路径。明确要求位图或滤镜效果需要时才用 `.rasterize(scale)`。重复图标复用同一对象。SVG 文字使用系统字体并转为轮廓。
 
@@ -22,7 +22,7 @@
 | PDF 对象 | PdfOutput、PdfWeave、Canvas | 每个对象只分配和写入一次，按字节计算偏移。用户文本使用 Unicode 字符串，字典键必须校验。不要回退或关闭传入的流。 |
 | 布局 | Blocks、Box、Flow、Page | 测量与绘制使用相同字体和宽度。画布统一转换左上角坐标。分页循环每次都要消费数据、输出已有内容或明确失败。 |
 | 树 | Tree、TreeLayout、TreeEdges、Connector | 每个节点组件只构建一次。缩放时同步变换链接热区。用 LayoutChecks 验证方向、基线和换页。 |
-| 表格 | Table、Column | 检查占位、表头边界、跨行闭合、延迟迭代和本页的实际剩余高度。 |
+| 表格 | Table、DataTable、DataColumn、Column | 检查占位、表头边界、跨行闭合、延迟迭代和本页的实际剩余高度。 |
 | 文字 | Fonts、Styles | 字形编号、宽度与 Unicode 映射保持一致。保持主题注册顺序、源码顺序和最终内联边框覆盖逻辑。 |
 | SVG | Svg、SvgStyle、SvgPath、SvgLayer、SvgPdf、SvgRaster | 禁止外部 XML 资源，只解析文档内部 ID，限制引用深度和像素总量。 |
 
@@ -56,7 +56,7 @@ PdfStats result = PdfWeave.write(java.nio.file.Paths.get("status.pdf"), pdf -> {
 });
 ```
 
-- 在页面顶层用 `fragment`、`when(test, () -> component)`、`each` 逐块渲染。嵌套组合、列表和表格需要整体测量并能放入容器。每次渲染提供新的数据源。页眉、页脚按实际页执行，总页数需要预先知道或使用可重复数据另行统计。
+- 在页面顶层用 `fragment`、`when(test, () -> component)`、`each` 逐块渲染。整体排版的容器需要一次容纳全部子组件。每次渲染提供新的数据源。页眉、页脚按实际页执行，总页数需要预先知道或使用可重复数据另行统计。
 - 用 `table(columnsOf(fixed(80), enabled ? percent(30) : null, auto()))` 或 `columnsOf(items, item -> ...)` 组合表格列。跳过 null 列，单元格数量也需相应调整。
 - `list(...)` 支持嵌套组件、从 1 开始的 `numbered(i -> i + ")")`，以及 `bullet(PdfList.Bullet.STAR)`、TRIANGLE 和 DOT 矢量标记。size 不改变行高，gutter、gap、color、offset 控制预留宽度、间距、颜色和偏移。较宽编号需要预留足够空间。
 - `canvas(height, painter)` 提供临时 Drawing。局部左上角为原点，单位为磅。支持 Java2D 形状填充和描边、文字、图片、裁剪和变换。作用域结束后恢复图形状态。绘制回调结束后不可继续使用 Drawing。
@@ -72,3 +72,5 @@ PdfStats result = PdfWeave.write(java.nio.file.Paths.get("status.pdf"), pdf -> {
 - `fontSize(11)` 与 `size(11)` 等价。支持 `fontSize("14px")`、`Page.fixed("210mm","297mm")`、`table(fixed("32mm"),auto()).width("90%")`、图片和树节点宽度。其他磅值参数可用 `points("4mm")`。**迁移提示** 原先按 1pt 解释的 1px 现在是 0.75pt。要保留旧尺寸，把旧值的 px 后缀换成 pt。
 - `canvas(height, painter)` 占满可用宽度。`canvas("80mm","30mm", painter)` 固定外宽和内容高度，左右内边距从宽度中扣除。画布作为整体分页，超宽或无法装进单页时报错。默认允许越界，`.clip()` 只保留内容区。
 - Drawing 以内容区左上为原点，向右、向下为正，单位为磅。使用 `width`、`height`、`line`、`fillRect`、`strokeRect`、`fillRoundRect`、`fillCircle`、`strokeCircle`、`text`、`image` 及 Java2D Shape。`measureText(text, style)` 计算未换行时最长一行的宽度，不含内边距。`translate`、`scale`、`rotate(角度,x,y,回调)` 和 `clip` 只影响回调内的操作。正角度为顺时针。回调结束后 Drawing 失效。
+
+分页、局部两端对齐、字段列和流式附件参考 [FlowReport.java](../src/test/java/io/github/docweavekit/pdf/FlowReport.java)。使用段落级 `justify()`，用 `keepWithNext()` 将标题和正文放在同一页。多份样式按顺序覆盖同名属性。

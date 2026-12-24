@@ -34,6 +34,7 @@ public final class Theme {
             if (element != null && !element.equals(type)) return;
             if (role != null && !target.roles.contains(role)) return;
             if (scope != null && (parent == null || !parent.context.contains(scope))) return;
+            target.matched = true;
             style.apply(target);
         }
     }

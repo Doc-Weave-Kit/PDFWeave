@@ -37,6 +37,45 @@ Component progress = () -> canvas("18mm", d -> {
 - `canvas(height, painter)` 占满可用宽度。`canvas("80mm","30mm", painter)` 固定外宽和内容高度，左右内边距从宽度中扣除。画布作为整体分页，超宽或无法装进单页时报错。默认允许越界，`.clip()` 只保留内容区。
 - Drawing 以内容区左上为原点，向右、向下为正，单位为磅。使用 `width`、`height`、`line`、`fillRect`、`strokeRect`、`fillRoundRect`、`fillCircle`、`strokeCircle`、`text`、`image` 及 Java2D Shape。`measureText(text, style)` 计算未换行时最长一行的宽度，不含内边距。`translate`、`scale`、`rotate(角度,x,y,回调)` 和 `clip` 只影响回调内的操作。正角度为顺时针。回调结束后 Drawing 失效。
 
+## 纵向分页与段落对齐
+
+[FlowReport.java](../src/test/java/io/github/docweavekit/pdf/FlowReport.java) 可直接运行，生成两页报表，包含字段映射、重复表头和附件。
+
+```java
+// import static io.github.docweavekit.pdf.Blocks.*;
+// import static io.github.docweavekit.pdf.PdfStyle.style;
+pdf.page(Page.a4().add(flow(8,
+    text("Quarterly review").style(style().size(18), style().bold()).keepWithNext(),
+    rich().paragraph(style().justify())
+          .add("Sales grew in ").bold("four regions").add(" during the quarter.")
+          .paragraph("Finance team", style().right().italic())
+          .orphans(2).widows(2),
+    table(column("Region", Region::name).auto(),
+          column("Sales", Region::sales).width(110).right().format("#,##0.00"))
+        .rows(regions).id("sales").headerStyle(HEADER)
+        .bodyStyle(style().size(10)).alternateBackground("#EFF5F8")
+).padding(4)));
+```
+
+- 整个文本块可用 `text(value).justify()`。在 `rich()` 内用 `paragraph(style().justify())` 或 `paragraph(value, style().right())` 切换段落。对齐作用于整行，行内可用 span 改字体、颜色。自动换行时分配英文词间距和相邻中日韩文字的字间距。段尾、手动换行以及没有可调间隙的单词保留自然间距。
+- `flow(gap, ...)` 可纵向跨页，`stack(gap, ...)` 整体移动，固定页面可用 `pageBreak()` 主动换页。带样式的 fragment 在页面正文中也保留内边距和继承的文字样式。
+- 迁移提示：连续调用 `.style(...)` 现在按顺序合并，后设置的同名属性优先。若只需要最后一份样式，请去掉前面的调用。
+
+### 排版规则
+
+- 每个 flow 页面片段都保留内边距、背景和边框。多个 flow 可嵌套并共用当前物理页。分栏、stack、单元格、单个列表项、树和画布仍整体排版。无样式的 fragment 沿用父容器间距，带样式的 fragment 内部间距为零。需要指定间距时用 flow。
+- `keepTogether()` 将组件整体测量并移动。`keepWithNext()` 将最后一个片段与下一个同级组件的开头放在同页，主动换页优先。开头、结尾或连续的换页符不会增加多余页面。自动高度页和整体排版的容器不接受主动换页。
+- `orphans(n)` 指定段落跨页前最少保留的行数，`widows(n)` 指定跨页后最少保留的行数，均默认为 1。完整短段落不受影响。无法满足约束时抛出异常。用 `.id("sales")` 标记组件，表格行组超高时给出物理页、从 1 开始的正文行号、表头高度、所需和可用高度。
+- `paragraph(...)` 新起一段，不插入空行。该段可继承的文字属性和对齐方式持续到下一段。内边距、块级装饰、额外行距和分页由外层 Text 统一控制。各段需独立背景或内边距时用多个 Text。段内可混排粗体和链接，两端对齐时点击区域与文字同步移动。
+- `PdfStyle.combine(BASE, EMPHASIS)`、`block.style(BASE, EMPHASIS)`、单元格样式和行内 span 可复用定义时已解析的属性。每个单元格拥有独立的边框状态。
+
+### 字段列和附件
+
+- `table(column(...), ...).rows(records)` 返回普通 Table，先绑定数据再调用 Table 方法。getter 可返回组件、普通值或 null（空白）。数字格式使用 Locale.ROOT 的 DecimalFormat，其他格式可由 getter 自行处理。全不指定列宽时等分。混合宽度时最多一个省略宽度的列或一个显式 `auto()` 列占用剩余空间。
+- Theme 默认值之后依次应用 `headerStyle` 或 `bodyStyle`、偶数正文行的 `alternateBackground`、列或单元格覆盖。隔行底色跨页连续计算。
+- `attach(name, inputStream)` 保留调用方输入流的所有权。`attach(name, out -> exportWorkbook(out))` 接受可抛 IOException 的生成回调。回调可关闭局部输出流，不能保留该流或重入当前 PDF 写入器。文件和回调附件分块压缩，支持取消检查，长度用间接对象记录。先注册附件再创建链接。
+- 进度采样包含正在排版的页面段，耗时以整毫秒计。取消回调无法中断阻塞中的数据提供方。
+
 ## 文档
 
 | 接口 | 行为 |
@@ -85,7 +124,7 @@ static Component dashboard() {
 | `space(double height)` | 占位空间，与所在容器的间距叠加。 |
 | `block.role(String classes)` | 替换类名列表，例如 `"panel dark"`。类名前不加点。适用于文字、组合、占位、图片、表格和树。 |
 
-组合块整体排版。长文本和长表直接放进 `Page.add`，才能自动跨页。分栏内容不会自动续排到下一栏。
+stack 和分栏整体排版。需要跨页的正文和表格放入 `Page.add` 或 `flow`。分栏内容不会自动续排到下一栏。
 
 ## 页面
 
@@ -264,7 +303,7 @@ pdf.theme(report).page(Page.a4().add(text("Summary").role("heading"),
 | `font-family` | 一个或多个按顺序排列的已注册别名，默认 Helvetica |
 | `font-size`、`line-height` | 正数字号默认 11。正数行高倍数默认 1.35。 |
 | `font-weight`、`font-style` | normal、bold 或 100 至 900 的整百值，600 以上含 600 为粗体。字形支持 normal 和 italic。 |
-| `text-align`、`vertical-align` | left、center、right。垂直方向支持 top、middle、bottom 和 baseline（单元格默认）。 |
+| `text-align`、`vertical-align` | left、center、right、justify。垂直方向支持 top、middle、bottom 和 baseline（单元格默认）。 |
 | `color`、`background`、`background-color` | `#RGB`、`#RRGGBB`、black、white、gray、grey、red、green、blue、yellow、orange。背景可设 none 或 transparent。 |
 | `padding`、`padding-{方向}`、`min-height` | CSS 顺序的一至四个长度或单边长度。最小外部高度包含内边距。 |
 | `border`、`border-{方向}` | 例如 `1 solid #008877` 或 `none`。线条中心在盒子边缘。 |
@@ -359,7 +398,7 @@ try (PdfWeave pdf = PdfWeave.open(response.getOutputStream())) {
 
 无需回退输出流，也无需预先计算 Content-Length。关闭文档时才写入传统交叉引用，不支持线性化渐进预览。文件和响应缓冲可能延迟实际字节到达。已发出的内容无法撤回。
 
-内存包括当前页指令、测量结果、单个段落、当前行组、图片缓冲、字体、压缩中的附件、对象偏移、页引用和命名跳转。长表避免连续调用大量 `row`，参考 [LargeTable.java](../src/test/java/io/github/docweavekit/pdf/LargeTable.java)。传统交叉引用偏移最多十位十进制数。
+内存包括当前页指令、测量结果、单个文本块、当前行组、图片缓冲、字体、附件压缩缓冲区、对象偏移、页引用和命名跳转。长表避免连续调用大量 `row`，参考 [LargeTable.java](../src/test/java/io/github/docweavekit/pdf/LargeTable.java)。传统交叉引用偏移最多十位十进制数。
 
 非法尺寸、网格、链接或输入可能抛出 `IllegalArgumentException`。文件操作和关闭可能抛出 `IOException`，流写入可能抛出 `UncheckedIOException`。出错后丢弃不完整输出。推荐用 PdfWeave.write(path, report) 在业务回调失败时自动清理临时文件。关闭后的文档不能复用。
 
@@ -380,7 +419,7 @@ PdfStats result = PdfWeave.write(java.nio.file.Paths.get("status.pdf"), pdf -> {
 });
 ```
 
-- 在页面顶层用 `fragment`、`when(test, () -> component)`、`each` 逐块渲染。嵌套组合、列表和表格需要整体测量并能放入容器。每次渲染提供新的数据源。页眉、页脚按实际页执行，总页数需要预先知道或使用可重复数据另行统计。
+- 在页面顶层用 `fragment`、`when(test, () -> component)`、`each` 逐块渲染。整体排版的容器需要一次容纳全部子组件。每次渲染提供新的数据源。页眉、页脚按实际页执行，总页数需要预先知道或使用可重复数据另行统计。
 - 用 `table(columnsOf(fixed(80), enabled ? percent(30) : null, auto()))` 或 `columnsOf(items, item -> ...)` 组合表格列。跳过 null 列，单元格数量也需相应调整。
 - `list(...)` 支持嵌套组件、从 1 开始的 `numbered(i -> i + ")")`，以及 `bullet(PdfList.Bullet.STAR)`、TRIANGLE 和 DOT 矢量标记。size 不改变行高，gutter、gap、color、offset 控制预留宽度、间距、颜色和偏移。较宽编号需要预留足够空间。
 - `canvas(height, painter)` 提供临时 Drawing。局部左上角为原点，单位为磅。支持 Java2D 形状填充和描边、文字、图片、裁剪和变换。作用域结束后恢复图形状态。绘制回调结束后不可继续使用 Drawing。

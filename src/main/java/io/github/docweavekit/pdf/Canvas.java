@@ -141,6 +141,10 @@ final class Canvas {
     }
 
     void text(int font, String codes, double x, double y, Style s) {
+        text(font,codes,x,y,s,false);
+    }
+
+    void text(int font, String codes, double x, double y, Style s, boolean spaced) {
         fonts.add(font);
         ops.append(
                 "BT /F"
@@ -151,9 +155,9 @@ final class Canvas {
                         + rgb(s.color)
                         + " rg "
                         + point(x, y)
-                        + " Td <"
+                        + (spaced ? " Td [<" : " Td <")
                         + codes
-                        + "> Tj ET\n");
+                        + (spaced ? ">] TJ ET\n" : "> Tj ET\n"));
     }
 
     void link(String action, double x, double y, double w, double h) {

@@ -115,6 +115,7 @@ final class TreeLayout {
         for (int i = 0; i < children.length; i++) children[i] = prepare(g.children[i]);
         Group result = new Group(g.weights, g.gap, children).role(g.classes);
         g.copyPadding(result);
+        result.inline = g.inline;
         return result;
     }
 

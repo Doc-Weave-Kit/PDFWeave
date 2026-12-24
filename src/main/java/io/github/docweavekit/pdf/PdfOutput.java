@@ -61,11 +61,15 @@ final class PdfOutput {
     }
 
     private void raw(byte[] data) {
+        write(data,0,data.length);
+    }
+
+    private void write(byte[] data, int offset, int length) {
         try {
-            for (int i=0; i<data.length;) {
+            for (int i=0; i<length;) {
                 checkpoint();
-                int len = Math.min(32768,data.length-i);
-                out.write(data,i,len);
+                int len = Math.min(32768,length-i);
+                out.write(data,offset+i,len);
                 i += len;
                 pos += len;
             }
@@ -118,6 +122,56 @@ final class PdfOutput {
         raw("<< " + dict + " /Length " + data.length + " >>\nstream\n");
         raw(data);
         raw("\nendstream\nendobj\n");
+        return id;
+    }
+
+    // Both lengths are indirect objects so the output may be a non-seekable HTTP stream.
+    int attachment(PdfWeave.Attachment source) throws IOException {
+        int id = reserve(), length = reserve(), size = reserve();
+        begin(id);
+        raw("<< /Type /EmbeddedFile /Filter /FlateDecode /Params << /Size " + ref(size)
+                + " >> /Length " + ref(length) + " >>\nstream\n");
+        long start = pos;
+        Deflater deflater = new Deflater();
+        try {
+            OutputStream sink = new OutputStream() {
+                public void write(int b) { raw(new byte[]{(byte)b}); }
+                public void write(byte[] b, int off, int len) { PdfOutput.this.write(b,off,len); }
+            };
+            DeflaterOutputStream compressed = new DeflaterOutputStream(sink, deflater, 32768);
+            class Payload extends OutputStream {
+                boolean closed;
+                long total;
+                final byte[] one = new byte[1];
+                public void write(int b) throws IOException {
+                    one[0] = (byte)b;
+                    write(one,0,1);
+                }
+                public void write(byte[] b, int off, int len) throws IOException {
+                    if (closed) throw new IOException("Attachment stream closed");
+                    if (off < 0 || len < 0 || off > b.length-len) throw new IndexOutOfBoundsException();
+                    while (len > 0) {
+                        checkpoint();
+                        int n = Math.min(len,32768);
+                        compressed.write(b,off,n);
+                        total += n;
+                        off += n;
+                        len -= n;
+                    }
+                }
+                public void close() { closed = true; }
+            }
+            Payload payload = new Payload();
+            try (Payload stream = payload) { source.write(stream); }
+            checkpoint();
+            compressed.finish();
+            long count = pos-start;
+            raw("\nendstream\nendobj\n");
+            object(length,Long.toString(count));
+            object(size,Long.toString(payload.total));
+        } finally {
+            deflater.end();
+        }
         return id;
     }
 

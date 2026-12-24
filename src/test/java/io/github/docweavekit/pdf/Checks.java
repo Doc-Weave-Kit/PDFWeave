@@ -38,6 +38,7 @@ public final class Checks {
     public static void main(String[] args) throws Exception {
         Examples.main(args);
         GenerationChecks.run();
+        PaginationChecks.run();
         CanvasChecks.run();
         String report = load("annual-report.pdf");
         check(

@@ -1,26 +1,44 @@
 package io.github.docweavekit.pdf;
 
 import java.util.*;
+import java.util.function.Consumer;
 
 /** Immutable ordered property overrides, validated at definition time. */
 public final class PdfStyle {
-    private final Map<String,String> properties;
-    private PdfStyle(Map<String,String> values) { properties = Collections.unmodifiableMap(values); }
+    private final Map<String, Consumer<Styles.Style>> properties;
+
+    private PdfStyle(Map<String, Consumer<Styles.Style>> values) {
+        properties = Collections.unmodifiableMap(values);
+    }
+
     public static PdfStyle style() { return new PdfStyle(Collections.emptyMap()); }
 
     public PdfStyle set(String name, String value) {
-        new Styles.Style().set(name,value);
-        Map<String,String> copy = new LinkedHashMap<>(properties);
+        Consumer<Styles.Style> change = Styles.Style.compile(name, value);
+        Map<String, Consumer<Styles.Style>> copy = new LinkedHashMap<>(properties);
         copy.remove(name);
-        copy.put(name,value);
+        copy.put(name, change);
         return new PdfStyle(copy);
     }
+
     public PdfStyle derive(PdfStyle overrides) {
-        PdfStyle result = this;
-        for (Map.Entry<String,String> entry : overrides.properties.entrySet())
-            result = result.set(entry.getKey(),entry.getValue());
+        if (properties.isEmpty()) return Objects.requireNonNull(overrides);
+        if (overrides.properties.isEmpty()) return this;
+        Map<String, Consumer<Styles.Style>> copy = new LinkedHashMap<>(properties);
+        overrides.properties.forEach((key, change) -> {
+            copy.remove(key);
+            copy.put(key, change);
+        });
+        return new PdfStyle(copy);
+    }
+
+    public static PdfStyle combine(PdfStyle first, PdfStyle... rest) {
+        PdfStyle result = Objects.requireNonNull(first);
+        for (PdfStyle next : rest) result = result.derive(next);
         return result;
     }
+
+    public PdfStyle justify() { return align("justify"); }
     /** Immutable starting point for a named variant. Chaining never mutates this style. */
     public PdfStyle derive() { return this; }
     public PdfStyle bold() { return bold(true); }
@@ -47,5 +65,5 @@ public final class PdfStyle {
         for (String name : remaining) names.add(Objects.requireNonNull(name));
         return font(names.toString());
     }
-    void apply(Styles.Style target) { properties.forEach(target::set); }
+    void apply(Styles.Style target) { for (Consumer<Styles.Style> change : properties.values()) change.accept(target); }
 }

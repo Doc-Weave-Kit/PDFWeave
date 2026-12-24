@@ -72,23 +72,51 @@ public final class Blocks {
     public static Sequence when(boolean show, java.util.function.Supplier<Component> child) {
         return show ? fragment(child.get()) : fragment();
     }
+    public static Sequence flow(Component... children) { return flow(0,children); }
+    public static Sequence flow(double gap, Component... children) {
+        return new Sequence(Arrays.asList(children), nonnegative(gap));
+    }
+
+    public static Component pageBreak() { return new Break(); }
+
+    private static final class Break extends Block<Break> {
+        Break() { super("pageBreak"); }
+        Box content(PdfWeave pdf, Style s, double width) {
+            throw new IllegalArgumentException("Cannot break an atomic container");
+        }
+        @Override void flow(Flow f) { f.pageBreak(); }
+    }
+
     public static final class Sequence extends Block<Sequence> {
         private final Iterable<Component> items;
-        Sequence(Iterable<Component> items) { super("fragment"); this.items = items; }
+        private final double gap;
+        Sequence(Iterable<Component> items) { this(items,-1); }
+        Sequence(Iterable<Component> items, double gap) {
+            super(gap < 0 ? "fragment" : "flow");
+            this.items = items;
+            this.gap = gap;
+        }
         Box content(PdfWeave pdf, Style s, double width) {
             List<Box> result = new ArrayList<>();
+            double height = 0;
             for (Component item : items) {
                 pdf.out.checkpoint();
-                result.add(item.render().measure(pdf,s,width));
+                Box box = item.render().measure(pdf,s,width);
+                height += box.h + (result.isEmpty() ? 0 : Math.max(0,gap));
+                checkHeight(pdf,height);
+                result.add(box);
             }
-            return Box.stack(result,0);
+            return Box.stack(result,Math.max(0,gap));
         }
         @Override void flow(Flow f) {
-            for (Component item : items) {
-                f.pdf.out.checkpoint();
-                f.pdf.components++;
-                item.render().flow(f);
+            Style s = style(f.pdf, f.root);
+            if (gap < 0 && inline == null && classes.isEmpty() && !hasPadding() && !s.matched) {
+                f.render(items);
+                return;
             }
+            Flow child = new Flow(f, s, Math.max(0,gap));
+            child.render(items);
+            child.finish();
         }
     }
 
@@ -133,6 +161,18 @@ public final class Blocks {
         return new Column(Column.Unit.AUTO, 0);
     }
 
+    public static <T> DataColumn<T> column(String title, java.util.function.Function<T,?> getter) {
+        return new DataColumn<>(title,getter);
+    }
+
+    @SafeVarargs
+    public static <T> DataTable<T> table(DataColumn<T> first, DataColumn<T>... more) {
+        List<DataColumn<T>> columns = new ArrayList<>();
+        columns.add(first);
+        for (DataColumn<T> column : more) columns.add(column);
+        return new DataTable<>(columns);
+    }
+
     public static Table table(Column[] columns) {
         return new Table(columns);
     }
@@ -162,17 +202,46 @@ public final class Blocks {
 
     public abstract static class Block<B extends Block<B>> extends Padded<B> implements Component {
         final String element;
+        private String id;
+        boolean together, keep;
+
+        @SuppressWarnings("unchecked")
+        public B id(String name) {
+            if (name.trim().isEmpty()) throw new IllegalArgumentException("Empty component id");
+            id = name;
+            return (B)this;
+        }
+
+        @SuppressWarnings("unchecked")
+        public B keepTogether() { together = true; return (B)this; }
+
+        @SuppressWarnings("unchecked")
+        public B keepWithNext() { keep = true; return (B)this; }
+
+        String label() { return id == null ? element : element + "#" + id; }
+
+        void checkHeight(PdfWeave pdf, double height) {
+            if (height > pdf.atomicLimit + .001)
+                throw new IllegalArgumentException("Atomic " + label() + ", page " + (pdf.pageCount()+1)
+                        + ": required at least " + PdfOutput.n(height) + " pt, available at most "
+                        + PdfOutput.n(pdf.atomicLimit) + " pt");
+        }
+
         String classes = "";
-        private PdfStyle inline;
+        PdfStyle inline;
 
         @SuppressWarnings("unchecked")
         public B style(PdfStyle value) {
-            inline = value;
+            inline = inline == null ? Objects.requireNonNull(value) : inline.derive(value);
             return (B)this;
         }
 
         Block(String element) {
             this.element = element;
+        }
+
+        public B style(PdfStyle first, PdfStyle... rest) {
+            return style(PdfStyle.combine(first, rest));
         }
 
         @SuppressWarnings("unchecked")
@@ -245,6 +314,33 @@ public final class Blocks {
 
         private Double lineGap;
         private Boolean wrap;
+        private int orphans = 1, widows = 1;
+        private Map<Integer,PdfStyle> paragraphs;
+
+        public Text justify() { return style(PdfStyle.style().justify()); }
+        public Text left() { return style(PdfStyle.style().left()); }
+        public Text center() { return style(PdfStyle.style().center()); }
+        public Text right() { return style(PdfStyle.style().right()); }
+        public Text orphans(int lines) { positive(lines); orphans = lines; return this; }
+        public Text widows(int lines) { positive(lines); widows = lines; return this; }
+
+        /** Starts a paragraph without adding a blank line. Runs until the next paragraph. */
+        public Text paragraph(PdfStyle first, PdfStyle... rest) {
+            if (paragraphs == null) paragraphs = new HashMap<>();
+            paragraphs.put(runs.size(), PdfStyle.combine(first,rest));
+            return this;
+        }
+
+        public Text paragraph(String value, PdfStyle first, PdfStyle... rest) {
+            return paragraph(first,rest).add(value);
+        }
+
+        private Style paragraphStyle(PdfWeave pdf, Style base, int index) {
+            Style local = pdf.styles.resolve(base,"paragraph","");
+            paragraphs.get(index).apply(local);
+            return local;
+        }
+
 
         public Text gap(double value) {
             lineGap = nonnegative(value);
@@ -291,6 +387,10 @@ public final class Blocks {
             return this;
         }
 
+        public Text span(String value, PdfStyle first, PdfStyle... rest) {
+            return span(value, PdfStyle.combine(first,rest));
+        }
+
         public Text span(String value, String classes) {
             runs.add(new Run(value, classes, null));
             return this;
@@ -328,13 +428,16 @@ public final class Blocks {
         }
 
         Box content(PdfWeave pdf, Style s, double w) {
-            return Box.stack(lines(pdf, s, w), s.lineGap).shift(dx, dy);
+            return Box.stack(lines(pdf, s, w, null), s.lineGap).shift(dx, dy);
         }
 
         @Override
         void flow(Flow f) {
             Style s = style(f.pdf, f.root);
-            List<Box> lines = lines(f.pdf, s, s.inner(f.width));
+            NavigableSet<Integer> boundaries = new TreeSet<>();
+            boundaries.add(0);
+            List<Box> lines = lines(f.pdf, s, s.inner(f.width), boundaries);
+            boundaries.add(lines.size());
             int start = 0;
             while (start < lines.size()) {
                 int end = start;
@@ -345,8 +448,19 @@ public final class Blocks {
                     height = next;
                     end++;
                 }
-                if (end == start) {
-                    f.next();
+                if (end < lines.size() && !boundaries.contains(end)) {
+                    // Never borrow widow lines from an unrelated paragraph.
+                    int from = Math.max(start,boundaries.floor(end));
+                    end = Math.min(end, boundaries.higher(end)-widows);
+                    if (end-from < orphans) end = from;
+                }
+                if (end <= start) {
+                    int count = boundaries.higher(start)-start;
+                    int minimum = Math.min(count, orphans);
+                    if (count-minimum < widows) minimum = count;
+                    double needed = (minimum-1)*s.lineGap;
+                    for (int i = 0; i < minimum; i++) needed += lines.get(start+i).h;
+                    f.next(s.height(needed), ", line " + (start+1));
                     continue;
                 }
                 f.add(
@@ -354,15 +468,22 @@ public final class Blocks {
                                 .shift(dx, dy)
                                 .wrap(s, f.width));
                 start = end;
-                if (start < lines.size()) f.next();
+                if (start < lines.size()) f.next(s.height(lines.get(start).h), ", line " + (start+1));
             }
         }
 
         /** Unwrapped advance and widest glyph, measured using the same metrics as painting. */
         double[] intrinsic(PdfWeave pdf, Style s) {
             double width = 0, line = 0, min = 0;
-            for (Run r : runs) {
-                Style st = r.style(pdf, s);
+            Style paragraph = s;
+            for (int index = 0; index < runs.size(); index++) {
+                if (paragraphs != null && paragraphs.containsKey(index)) {
+                    paragraph = paragraphStyle(pdf,s,index);
+                    width = Math.max(width,line);
+                    line = 0;
+                }
+                Run r = runs.get(index);
+                Style st = r.style(pdf, paragraph);
                 Fonts.GlyphSource face = pdf.fonts.resolve(st.family, st.bold, st.italic);
                 String value = r.normalized();
                 for (int i = 0; i < value.length(); ) {
@@ -383,13 +504,21 @@ public final class Blocks {
             return new double[] {s.wrap ? min : width, width};
         }
 
-        private List<Box> lines(PdfWeave pdf, Style s, double width) {
+        private List<Box> lines(PdfWeave pdf, Style s, double width, Set<Integer> boundaries) {
             List<Box> result = new ArrayList<>();
             Line line = new Line(s);
             List<Letter> word = new ArrayList<>();
             double wordWidth = 0;
-            for (Run r : runs) {
-                Style st = r.style(pdf, s);
+            Style paragraph = s;
+            for (int index = 0; index < runs.size(); index++) {
+                if (paragraphs != null && paragraphs.containsKey(index)) {
+                    if (index > 0) result.add(line.box(width,false));
+                    if (boundaries != null) boundaries.add(result.size());
+                    paragraph = paragraphStyle(pdf,s,index);
+                    line = new Line(paragraph);
+                }
+                Run r = runs.get(index);
+                Style st = r.style(pdf, paragraph);
                 Fonts.GlyphSource face = pdf.fonts.resolve(st.family, st.bold, st.italic);
                 String value = r.normalized();
                 st.dx = r.dx;
@@ -412,31 +541,31 @@ public final class Blocks {
                             || cp >= 0x2e80
                             || value.charAt(pos) == ' '
                             || value.charAt(pos) == '\n') {
-                        if (!s.wrap && line.width + wordWidth > width + .001)
+                        if (!paragraph.wrap && line.width + wordWidth > width + .001)
                             throw new IllegalArgumentException(
                                     "Unwrapped text exceeds available width " + width);
                         if (line.width + wordWidth > width + .001 && line.width > 0 && cp != 32) {
-                            result.add(line.box(width));
-                            line = new Line(s);
+                            result.add(line.box(width,true));
+                            line = new Line(paragraph);
                         }
                         for (Letter item : word) {
                             if (item.g.cp == 32 && line.width + item.width > width) continue;
                             if (line.width + item.width > width + .001) {
-                                result.add(line.box(width));
-                                line = new Line(s);
+                                result.add(line.box(width,true));
+                                line = new Line(paragraph);
                             }
                             line.add(item);
                         }
                         word.clear();
                         wordWidth = 0;
                         if (cp == '\n') {
-                            result.add(line.box(width));
-                            line = new Line(s);
+                            result.add(line.box(width,false));
+                            line = new Line(paragraph);
                         }
                     }
                 }
             }
-            result.add(line.box(width));
+            result.add(line.box(width,false));
             return result;
         }
     }
@@ -506,7 +635,37 @@ public final class Blocks {
             size = Math.max(size, item.style.size);
         }
 
-        Box box(double area) {
+        private static boolean cjk(int cp) {
+            Character.UnicodeScript script = Character.UnicodeScript.of(cp);
+            return script == Character.UnicodeScript.HAN || script == Character.UnicodeScript.HIRAGANA
+                    || script == Character.UnicodeScript.KATAKANA || script == Character.UnicodeScript.HANGUL;
+        }
+
+        // Keep leading indentation. Expand only internal spaces or CJK boundaries,
+        // never a final line, a hard break or the letters of an unbroken Latin word.
+        private double[] expansion(double area) {
+            int last = items.size()-1;
+            while (last >= 0 && items.get(last).g.cp == ' ') width -= items.remove(last--).width;
+            if (last < 1 || area <= width) return null;
+            double[] gaps = new double[items.size()];
+            int count = 0;
+            boolean seen = false;
+            for (int i = 0; i < last; i++) {
+                int cp = items.get(i).g.cp, next = items.get(i+1).g.cp;
+                if (cp != ' ') seen = true;
+                if ((seen && cp == ' ' && next != ' ') || (cjk(cp) && cjk(next))) {
+                    gaps[i] = 1;
+                    count++;
+                }
+            }
+            if (count == 0) return null;
+            double delta = (area-width)/count;
+            for (int i = 0; i < last; i++) gaps[i] *= delta;
+            return gaps;
+        }
+
+        Box box(double area, boolean softBreak) {
+            double[] gaps = softBreak && s.align.equals("justify") ? expansion(area) : null;
             double dx =
                     s.align.equals("center")
                             ? (area - width) / 2
@@ -527,13 +686,18 @@ public final class Blocks {
                                 if (next.style != first.style || next.g.id != font) break;
                                 w += next.width;
                                 codes.append(next.g.encoded);
+                                if (gaps != null && gaps[i] > 0) {
+                                    w += gaps[i];
+                                    codes.append("> ").append(PdfOutput.n(-1000*gaps[i]/next.style.size))
+                                            .append(" <");
+                                }
                                 i++;
                             }
                             double left = x + first.style.dx,
                                     top = y + first.style.dy,
                                     base = baseline + first.style.dy;
                             c.fill(first.style.bg, left, top, w, h);
-                            c.text(font, codes.toString(), left, base, first.style);
+                            c.text(font, codes.toString(), left, base, first.style, gaps != null);
                             if (first.action != null) {
                                 c.link(first.action, left, top, w, h);
                                 c.line(
@@ -581,7 +745,13 @@ public final class Blocks {
         Box content(PdfWeave pdf, Style s, double w) {
             List<Box> boxes = new ArrayList<>();
             if (weights == null) {
-                for (Component child : children) boxes.add(child.render().measure(pdf, s, w));
+                double height = 0;
+                for (Component child : children) {
+                    Box box = child.render().measure(pdf,s,w);
+                    height += box.h + (boxes.isEmpty() ? 0 : gap);
+                    checkHeight(pdf,height);
+                    boxes.add(box);
+                }
                 return Box.stack(boxes, gap);
             }
             double[] offsets = offsets(w - gap * (weights.length - 1), weights);
@@ -766,11 +936,15 @@ public final class Blocks {
             this.value = value;
         }
 
-        private PdfStyle inline;
+        PdfStyle inline;
 
         public Cell style(PdfStyle value) {
-            inline = Objects.requireNonNull(value);
+            inline = inline == null ? Objects.requireNonNull(value) : inline.derive(value);
             return this;
+        }
+
+        public Cell style(PdfStyle first, PdfStyle... rest) {
+            return style(PdfStyle.combine(first, rest));
         }
 
         public Cell role(String classes) {
@@ -801,8 +975,11 @@ public final class Blocks {
             return this;
         }
 
-        Style style(PdfWeave pdf, Style parent, boolean header, Padded<?> defaults) {
+        Style style(PdfWeave pdf, Style parent, boolean header, Padded<?> defaults,
+                    PdfStyle common, PdfStyle stripe) {
             Style s = pdf.styles.resolve(parent, header ? "th" : "td", classes);
+            if (common != null) common.apply(s);
+            if (stripe != null) stripe.apply(s);
             if (defaults != null) defaults.applyPadding(s);
             if (inline != null) inline.apply(s);
             applyPadding(s);

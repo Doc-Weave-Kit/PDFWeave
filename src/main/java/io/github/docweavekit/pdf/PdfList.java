@@ -55,7 +55,13 @@ public final class PdfList extends Block<PdfList> {
     }
     Box content(PdfWeave pdf, Styles.Style s, double w) {
         List<Box> result = new ArrayList<>();
-        for (Component value : items) result.add(item(pdf,s,w,value,result.size()+1));
+        double height = 0;
+        for (Component value : items) {
+            Box box = item(pdf,s,w,value,result.size()+1);
+            height += box.h;
+            checkHeight(pdf,height);
+            result.add(box);
+        }
         return Box.stack(result,0);
     }
     @Override void flow(Flow f) {

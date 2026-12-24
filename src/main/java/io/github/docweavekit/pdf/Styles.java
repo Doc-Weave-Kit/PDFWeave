@@ -2,6 +2,7 @@ package io.github.docweavekit.pdf;
 
 import java.awt.Color;
 import java.util.*;
+import java.util.function.Consumer;
 
 
 final class Styles {
@@ -79,6 +80,12 @@ final class Styles {
         double width = 1;
         Color color = Color.BLACK;
 
+        Stroke(Stroke other) {
+            visible = other.visible;
+            color = other.color;
+            width = other.width;
+        }
+
         Stroke(String spec) {
             for (String part : spec.split("\\s+")) {
                 if (part.equals("solid")) continue;
@@ -94,7 +101,7 @@ final class Styles {
         Set<String> roles, context;
         String family = "Helvetica", align = "left", vertical = "middle";
         double size = 11, leading = 1.35, min;
-        boolean bold, italic, wrap = true;
+        boolean matched, bold, italic, wrap = true;
         double minWidth, maxWidth, radius, lineGap, dx, dy;
         Map<String, String> options;
 
@@ -112,55 +119,55 @@ final class Styles {
         final double[] pad = new double[4];
         final Stroke[] edge = new Stroke[4];
 
-        void set(String k, String v) {
+        static Consumer<Style> compile(String k, String v) {
             switch (k) {
                 case "font-family":
-                    family = v.trim().replace("\"", "").replace("'", "");
+                    String family = v.trim().replace("\"", "").replace("'", "");
                     if (family.isEmpty()) throw new IllegalArgumentException("Empty font alias");
                     if (family.indexOf(',') >= 0)
                         for (String name : family.split(",",-1))
                             if (name.trim().isEmpty()) throw new IllegalArgumentException("Empty font alias");
-                    break;
+                    return s -> s.family = family;
                 case "font-size":
-                    size = length(v);
+                    double size = length(v);
                     if (size == 0) throw new IllegalArgumentException(k);
-                    break;
+                    return s -> s.size = size;
                 case "font-weight":
                     if (!v.matches("normal|bold|[1-9]00")) throw new IllegalArgumentException(v);
-                    bold = v.equals("bold") || v.matches("[6-9]00");
-                    break;
+                    boolean bold = v.equals("bold") || v.matches("[6-9]00");
+                    return s -> s.bold = bold;
                 case "font-style":
                     if (!v.matches("normal|italic")) throw new IllegalArgumentException(v);
-                    italic = v.equals("italic");
-                    break;
+                    boolean italic = v.equals("italic");
+                    return s -> s.italic = italic;
                 case "line-height":
-                    leading = Double.parseDouble(v);
+                    double leading = Double.parseDouble(v);
                     if (!(leading > 0 && Double.isFinite(leading)))
                         throw new IllegalArgumentException(v);
-                    break;
+                    return s -> s.leading = leading;
                 case "color":
-                    color = Objects.requireNonNull(color(v));
-                    break;
+                    Color color = Objects.requireNonNull(color(v));
+                    return s -> s.color = color;
                 case "background":
                 case "background-color":
-                    bg = color(v);
-                    break;
+                    Color bg = color(v);
+                    return s -> s.bg = bg;
                 case "line-gap":
-                    lineGap = length(v);
-                    break;
+                    double lineGap = length(v);
+                    return s -> s.lineGap = lineGap;
                 case "white-space":
                     if (!v.matches("normal|nowrap")) throw new IllegalArgumentException(v);
-                    wrap = !v.equals("nowrap");
-                    break;
+                    boolean wrap = !v.equals("nowrap");
+                    return s -> s.wrap = wrap;
                 case "min-width":
-                    minWidth = length(v);
-                    break;
+                    double minWidth = length(v);
+                    return s -> s.minWidth = minWidth;
                 case "max-width":
-                    maxWidth = Blocks.positive(length(v));
-                    break;
+                    double maxWidth = Blocks.positive(length(v));
+                    return s -> s.maxWidth = maxWidth;
                 case "border-radius":
-                    radius = length(v);
-                    break;
+                    double radius = length(v);
+                    return s -> s.radius = radius;
                 case "tree-align":
                 case "node-align":
                 case "level-align":
@@ -170,8 +177,7 @@ final class Styles {
                 case "node-width":
                 case "min-node-height":
                     Tree.validateOption(k, v);
-                    option(k, v);
-                    break;
+                    return s -> s.option(k, v);
                 case "line-type":
                 case "stroke":
                 case "stroke-width":
@@ -185,69 +191,77 @@ final class Styles {
                 case "arrow-length":
                 case "arrow-width":
                     new Connector().property(k, v);
-                    option(k, v);
-                    break;
+                    return s -> s.option(k, v);
                 case "min-height":
-                    min = length(v);
-                    break;
+                    double min = length(v);
+                    return s -> s.min = min;
                 case "text-align":
-                    if (!v.matches("left|right|center")) throw new IllegalArgumentException(v);
-                    align = v;
-                    break;
+                    if (!v.matches("left|right|center|justify")) throw new IllegalArgumentException(v);
+                    String align = v;
+                    return s -> s.align = align;
                 case "vertical-align":
                     if (!v.matches("top|middle|bottom|baseline"))
                         throw new IllegalArgumentException(v);
-                    vertical = v;
-                    break;
+                    String vertical = v;
+                    return s -> s.vertical = vertical;
                 case "padding":
                     String[] p = v.split("\\s+");
                     if (p.length > 4) throw new IllegalArgumentException(v);
+                    double[] pad = new double[4];
                     pad[0] = length(p[0]);
                     pad[1] = p.length > 1 ? length(p[1]) : pad[0];
                     pad[2] = p.length > 2 ? length(p[2]) : pad[0];
                     pad[3] = p.length > 3 ? length(p[3]) : pad[1];
-                    break;
+                    return s -> System.arraycopy(pad, 0, s.pad, 0, 4);
                 default:
                     if (k.startsWith("padding-") && SIDES.contains(k.substring(8))) {
-                        pad[SIDES.indexOf(k.substring(8))] = length(v);
-                    } else if (k.equals("border") || k.startsWith("border-")) {
-                        border(k, v);
-                    } else throw new IllegalArgumentException("Unsupported property " + k);
+                        int side = SIDES.indexOf(k.substring(8));
+                        double inset = length(v);
+                        return s -> s.pad[side] = inset;
+                    }
+                    if (k.equals("border") || k.startsWith("border-")) return border(k, v);
+                    throw new IllegalArgumentException("Unsupported property " + k);
             }
         }
 
         private static final List<String> SIDES = Arrays.asList("top", "right", "bottom", "left");
 
-        private void border(String key, String value) {
+        private static Consumer<Style> border(String key, String value) {
             String[] parts = key.split("-", -1);
             int side = parts.length > 1 ? SIDES.indexOf(parts[1]) : -1;
             int at = side < 0 ? 1 : 2;
             if (parts.length > at + 1) throw new IllegalArgumentException(key);
-            for (int i = 0; i < 4; i++) {
-                if (side >= 0 && i != side) continue;
-                if (parts.length == at) {
-                    edge[i] = new Stroke(value);
-                    continue;
-                }
-                if (edge[i] == null) {
-                    edge[i] = new Stroke("none");
-                }
-                switch (parts[at]) {
-                    case "color":
-                        edge[i].color = color(value);
-                        break;
-                    case "width":
-                        edge[i].width = length(value);
-                        break;
-                    case "style":
-                        if (!value.matches("solid|hidden|none"))
-                            throw new IllegalArgumentException(value);
-                        edge[i].visible = value.equals("solid");
-                        break;
-                    default:
-                        throw new IllegalArgumentException(key);
-                }
+            // Never share mutable strokes between resolved cells or documents.
+            Consumer<Stroke> patch;
+            switch (parts.length == at ? "*" : parts[at]) {
+                case "*":
+                    Stroke stroke = new Stroke(value);
+                    return s -> {
+                        for (int i = 0; i < 4; i++)
+                            if (side < 0 || i == side) s.edge[i] = new Stroke(stroke);
+                    };
+                case "color":
+                    Color c = color(value);
+                    patch = edge -> edge.color = c;
+                    break;
+                case "width":
+                    double w = length(value);
+                    patch = edge -> edge.width = w;
+                    break;
+                case "style":
+                    if (!value.matches("solid|hidden|none")) throw new IllegalArgumentException(value);
+                    boolean visible = value.equals("solid");
+                    patch = edge -> edge.visible = visible;
+                    break;
+                default: throw new IllegalArgumentException(key);
             }
+            return s -> {
+                for (int i = 0; i < 4; i++) {
+                    if (side >= 0 && side != i) continue;
+                    if (s.edge[i] == null) s.edge[i] = new Stroke("none");
+                    patch.accept(s.edge[i]);
+                }
+            };
         }
 
         double inner(double w) {

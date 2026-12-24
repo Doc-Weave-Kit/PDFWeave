@@ -24,6 +24,30 @@ Component progress = () -> canvas("18mm", d -> {
 }).clip();
 ```
 
+## 纵向分页与段落对齐
+
+[FlowReport.java](src/test/java/io/github/docweavekit/pdf/FlowReport.java) 可直接运行，生成两页报表，包含字段映射、重复表头和附件。
+
+```java
+// import static io.github.docweavekit.pdf.Blocks.*;
+// import static io.github.docweavekit.pdf.PdfStyle.style;
+pdf.page(Page.a4().add(flow(8,
+    text("Quarterly review").style(style().size(18), style().bold()).keepWithNext(),
+    rich().paragraph(style().justify())
+          .add("Sales grew in ").bold("four regions").add(" during the quarter.")
+          .paragraph("Finance team", style().right().italic())
+          .orphans(2).widows(2),
+    table(column("Region", Region::name).auto(),
+          column("Sales", Region::sales).width(110).right().format("#,##0.00"))
+        .rows(regions).id("sales").headerStyle(HEADER)
+        .bodyStyle(style().size(10)).alternateBackground("#EFF5F8")
+).padding(4)));
+```
+
+- 整个文本块可用 `text(value).justify()`。在 `rich()` 内用 `paragraph(style().justify())` 或 `paragraph(value, style().right())` 切换段落。对齐作用于整行，行内可用 span 改字体、颜色。自动换行时分配英文词间距和相邻中日韩文字的字间距。段尾、手动换行以及没有可调间隙的单词保留自然间距。
+- `flow(gap, ...)` 可纵向跨页，`stack(gap, ...)` 整体移动，固定页面可用 `pageBreak()` 主动换页。带样式的 fragment 在页面正文中也保留内边距和继承的文字样式。
+- 迁移提示：连续调用 `.style(...)` 现在按顺序合并，后设置的同名属性优先。若只需要最后一份样式，请去掉前面的调用。
+
 ## 安装
 
 在仓库根目录使用完整 JDK 和 Maven 执行 `mvn clean install`。推荐用 JDK 21 和 Maven 3.9 构建，编译目标为 Java 8。运行环境需要桌面和 XML 模块，支持无显示器的服务器。Maven 会下载构建插件。测试会访问本机临时 HTTP 端口，并在 `target/examples` 生成示例。
@@ -120,7 +144,7 @@ Windows 下把 classpath 分隔符改为分号。HTTP 示例启动后持续运�
 ## 使用边界
 
 - 每个物理页完成后就写出，关闭文档时写入字体、页面树、跳转目标和交叉引用。页引用、对象偏移和字形映射仍会随文档增长。
-- 长表用固定页并直接传入 `Page.add`，数据通过 `rows` 延迟读取。并排栏、嵌套表格、单个段落和跨行组都要整体测量。单组过高会抛错。
+- 长表用固定页并传入 `Page.add` 或 flow，数据通过 `rows` 延迟读取。并排栏、嵌套表格、单个段落和跨行组都要整体测量。单组过高会抛错。
 - SVG 有明确的[支持范围](docs/API.zh-CN.md)。SVG 默认保留矢量，调用 `svg(file).rasterize(2)` 可显式转为位图。中文需要注册相应字体。
 - 内嵌 PDF 使用 `GoToE`。Excel 和 ZIP 使用文件附件批注。阅读器可能要求确认、另存或阻止打开。请下载示例后用桌面阅读器测试。
 
@@ -141,7 +165,7 @@ PdfStats result = PdfWeave.write(java.nio.file.Paths.get("status.pdf"), pdf -> {
 });
 ```
 
-- 在页面顶层用 `fragment`、`when(test, () -> component)`、`each` 逐块渲染。嵌套组合、列表和表格需要整体测量并能放入容器。每次渲染提供新的数据源。页眉、页脚按实际页执行，总页数需要预先知道或使用可重复数据另行统计。
+- 在页面顶层用 `fragment`、`when(test, () -> component)`、`each` 逐块渲染。整体排版的容器需要一次容纳全部子组件。每次渲染提供新的数据源。页眉、页脚按实际页执行，总页数需要预先知道或使用可重复数据另行统计。
 - 用 `table(columnsOf(fixed(80), enabled ? percent(30) : null, auto()))` 或 `columnsOf(items, item -> ...)` 组合表格列。跳过 null 列，单元格数量也需相应调整。
 - `list(...)` 支持嵌套组件、从 1 开始的 `numbered(i -> i + ")")`，以及 `bullet(PdfList.Bullet.STAR)`、TRIANGLE 和 DOT 矢量标记。size 不改变行高，gutter、gap、color、offset 控制预留宽度、间距、颜色和偏移。较宽编号需要预留足够空间。
 - `canvas(height, painter)` 提供临时 Drawing。局部左上角为原点，单位为磅。支持 Java2D 形状填充和描边、文字、图片、裁剪和变换。作用域结束后恢复图形状态。绘制回调结束后不可继续使用 Drawing。

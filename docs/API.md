@@ -37,6 +37,45 @@ Component progress = () -> canvas("18mm", d -> {
 - `canvas(height, painter)` fills available width. `canvas("80mm","30mm", painter)` fixes the outer width and content height. Horizontal padding reduces drawing width. A canvas stays on one page. Oversized blocks fail. Overflow is visible unless you call `.clip()` to restrict paint to the content area.
 - Drawing uses local points from top left, increasing right and down. Use `width`, `height`, `line`, `fillRect`, `strokeRect`, `fillRoundRect`, `fillCircle`, `strokeCircle`, `text`, `image` or Java2D shapes. `measureText(text, style)` returns the widest unwrapped line without padding. Scoped `translate`, `scale`, `rotate(degrees,x,y,body)` and `clip` restore graphics state. Positive angles rotate clockwise. Drawing expires when the painter returns.
 
+## Paginated sections and paragraph alignment
+
+[FlowReport.java](../src/test/java/io/github/docweavekit/pdf/FlowReport.java) is a runnable two-page example with typed columns and an embedded file.
+
+```java
+// import static io.github.docweavekit.pdf.Blocks.*;
+// import static io.github.docweavekit.pdf.PdfStyle.style;
+pdf.page(Page.a4().add(flow(8,
+    text("Quarterly review").style(style().size(18), style().bold()).keepWithNext(),
+    rich().paragraph(style().justify())
+          .add("Sales grew in ").bold("four regions").add(" during the quarter.")
+          .paragraph("Finance team", style().right().italic())
+          .orphans(2).widows(2),
+    table(column("Region", Region::name).auto(),
+          column("Sales", Region::sales).width(110).right().format("#,##0.00"))
+        .rows(regions).id("sales").headerStyle(HEADER)
+        .bodyStyle(style().size(10)).alternateBackground("#EFF5F8")
+).padding(4)));
+```
+
+- Use `text(value).justify()` for a whole block. Inside `rich()`, start a paragraph with `paragraph(style().justify())` or `paragraph(value, style().right())`. Alignment applies to complete lines. A span can change font and color within that line. Wrapped lines share extra space between words and adjacent CJK letters. Final lines, explicit breaks and words without gaps retain natural spacing.
+- Use `flow(gap, ...)` to paginate related blocks, `stack(gap, ...)` to move them together and `pageBreak()` for a deliberate break on a fixed page. A styled fragment now retains its padding and inherited typography in the page body.
+- Repeated `.style(...)` calls now merge in order. Later properties win. Use a single call with the final style to replace all earlier inline choices.
+
+### Layout rules
+
+- A flow reserves its padding and paints its background and borders on every fragment. Nested flows share the same physical page. Columns, stacks, cells, list items, trees and canvases remain atomic. A plain fragment forwards children with the parent's gap. A styled fragment groups them with zero internal gap. Use an explicit flow to choose the gap.
+- `keepTogether()` measures a block as a unit. `keepWithNext()` keeps the final fragment with the first part of the next sibling. Explicit breaks override that request. Leading, repeated and trailing breaks produce no extra pages. Automatic pages and atomic containers reject manual breaks.
+- `orphans(n)` sets the minimum lines before a paragraph split, `widows(n)` the minimum after it. Both default to 1. A complete short paragraph can still fit. Impossible constraints fail with an exception. Use `.id("sales")` for readable height errors. Table overflow includes the physical page, one-based body row, header height and required and available space.
+- `paragraph(...)` starts a fresh paragraph without inserting an empty line. Its inherited text properties and alignment apply until the next paragraph. The outer text controls padding, decorations, extra line gap and pagination. Use separate text blocks for independent boxes. A paragraph can contain bold runs and links. Justification adjusts both glyph positions and link hit areas.
+- `PdfStyle.combine(BASE, EMPHASIS)`, `block.style(BASE, EMPHASIS)`, cell styles and styled spans reuse precompiled property changes. Each resolved cell owns its border strokes.
+
+### Typed columns and attachments
+
+- `table(column(...), ...).rows(records)` returns a regular Table. Call `rows` before Table methods. Getters may return a Component, a value or null (blank). Number patterns use DecimalFormat with Locale.ROOT. Use a getter for other formatting. With no widths, columns divide the table equally. Otherwise one omitted width or explicit `auto()` may take the remainder.
+- The table applies `headerStyle` or `bodyStyle` over theme defaults, then `alternateBackground` on even body rows, then column or cell overrides. Striping continues across pages.
+- `attach(name, inputStream)` reads without closing the caller's input. `attach(name, out -> exportWorkbook(out))` accepts a producer that may throw IOException. The producer can close the scoped stream. Do not store it or re-enter the writer during the callback. File and producer attachments use chunked compression, with cancellation checks and indirect lengths. Register before creating a link.
+- Progress samples include layout time in the active section. Measurements use whole milliseconds. A callback cannot interrupt a blocking data provider.
+
 ## Document
 
 | Call | Behavior |
@@ -85,7 +124,7 @@ static Component dashboard() {
 | `space(double height)` | Explicit vertical space. Page and group gaps still apply. |
 | `block.role(String classes)` | Replaces the space-separated class list. Pass `"panel dark"` without dots. Applies to text, groups, space, pictures, tables and trees. |
 
-Groups are atomic. For automatic pagination, put long text and tables directly in `Page.add`. Use multiple sections for magazine-style columns that continue on another page.
+Stacks and columns are atomic. Use `Page.add` or `flow` for paginated text and tables. Use multiple sections for magazine-style columns that continue on another page.
 
 ## Pages
 
@@ -263,7 +302,7 @@ pdf.theme(report).page(Page.a4().add(text("Summary").role("heading"),
 | `font-family` | Ordered registered aliases, default Helvetica |
 | `font-size`, `line-height` | Positive point size, default 11. Positive unitless line multiplier, default 1.35. |
 | `font-weight`, `font-style` | normal, bold or 100 through 900 in hundreds, with 600 and up bold. normal or italic. |
-| `text-align`, `vertical-align` | left, center, right. top, middle, bottom or baseline (default for cells). |
+| `text-align`, `vertical-align` | left, center, right, justify. top, middle, bottom or baseline (default for cells). |
 | `color`, `background`, `background-color` | `#RGB`, `#RRGGBB`, black, white, gray, grey, red, green, blue, yellow, orange. Fills also support none and transparent. |
 | `padding`, `padding-{side}`, `min-height` | One to four padding lengths in CSS order or a single edge. Minimum outer height includes padding. |
 | `border`, `border-{side}` | Solid shorthand such as `1 solid #008877` or `none`. Border lines sit on the box boundary. |
@@ -358,7 +397,7 @@ try (PdfWeave pdf = PdfWeave.open(response.getOutputStream())) {
 
 A non-seekable stream works. Output is sequential, with a classic xref at close, and is not linearized for progressive viewing. No content length is required. File and servlet buffering may delay visible bytes. Once sent, earlier bytes cannot be rolled back.
 
-Memory includes current page operations, measured blocks, one paragraph's lines, active row groups, image buffers, fonts, attachment input during compression, object offsets, page IDs and named destinations. Avoid prebuilding millions of `row` calls. See [LargeTable.java](../src/test/java/io/github/docweavekit/pdf/LargeTable.java). Classic xref offsets are limited to ten digits.
+Memory includes current page operations, measured blocks, one text block's lines, active row groups, image buffers, fonts, bounded attachment buffers, object offsets, page IDs and named destinations. Avoid prebuilding millions of `row` calls. See [LargeTable.java](../src/test/java/io/github/docweavekit/pdf/LargeTable.java). Classic xref offsets are limited to ten digits.
 
 Invalid dimensions, grids, links or unsupported inputs can throw `IllegalArgumentException`. File access and closing may throw `IOException`. Stream writes may throw `UncheckedIOException`. Discard partial output after any error. Prefer PdfWeave.write(path, report) for automatic cleanup on application failure. A closed writer cannot be reused.
 
@@ -379,7 +418,7 @@ PdfStats result = PdfWeave.write(java.nio.file.Paths.get("status.pdf"), pdf -> {
 });
 ```
 
-- Use `fragment`, `when(test, () -> component)` and `each` directly in the page body to stream child blocks. A nested sequence, nested table or nested list must fit its measured container. Supply a fresh source for each rendering. Headers and footers run per physical page. Total page counts require prior knowledge or a separate pass over repeatable data.
+- Use `fragment`, `when(test, () -> component)` and `each` directly in the page body to stream child blocks. Inside an atomic container, all children must fit together. Supply a fresh source for each rendering. Headers and footers run per physical page. Total page counts require prior knowledge or a separate pass over repeatable data.
 - Use `table(columnsOf(fixed(80), enabled ? percent(30) : null, auto()))` or `columnsOf(items, item -> ...)`. Null column definitions are omitted. Match the resulting cell count in every row.
 - `list(...)` accepts nested components, one-based `numbered(i -> i + ")")`, or vector `bullet(PdfList.Bullet.STAR)`, TRIANGLE and DOT. Size controls marker diameter independently of row height. Gutter, gap, color and offset control placement. Reserve enough gutter for wide labels.
 - `canvas(height, painter)` supplies a temporary Drawing with local top-left coordinates in points. Use fill and stroke with Java2D shapes, text, image, clip and transform. Scoped operations restore graphics state. The callback runs during painting. It must not retain the drawing.

@@ -24,6 +24,30 @@ Component progress = () -> canvas("18mm", d -> {
 }).clip();
 ```
 
+## Paginated sections and paragraph alignment
+
+[FlowReport.java](src/test/java/io/github/docweavekit/pdf/FlowReport.java) is a runnable two-page example with typed columns and an embedded file.
+
+```java
+// import static io.github.docweavekit.pdf.Blocks.*;
+// import static io.github.docweavekit.pdf.PdfStyle.style;
+pdf.page(Page.a4().add(flow(8,
+    text("Quarterly review").style(style().size(18), style().bold()).keepWithNext(),
+    rich().paragraph(style().justify())
+          .add("Sales grew in ").bold("four regions").add(" during the quarter.")
+          .paragraph("Finance team", style().right().italic())
+          .orphans(2).widows(2),
+    table(column("Region", Region::name).auto(),
+          column("Sales", Region::sales).width(110).right().format("#,##0.00"))
+        .rows(regions).id("sales").headerStyle(HEADER)
+        .bodyStyle(style().size(10)).alternateBackground("#EFF5F8")
+).padding(4)));
+```
+
+- Use `text(value).justify()` for a whole block. Inside `rich()`, start a paragraph with `paragraph(style().justify())` or `paragraph(value, style().right())`. Alignment applies to complete lines. A span can change font and color within that line. Wrapped lines share extra space between words and adjacent CJK letters. Final lines, explicit breaks and words without gaps retain natural spacing.
+- Use `flow(gap, ...)` to paginate related blocks, `stack(gap, ...)` to move them together and `pageBreak()` for a deliberate break on a fixed page. A styled fragment now retains its padding and inherited typography in the page body.
+- Repeated `.style(...)` calls now merge in order. Later properties win. Use a single call with the final style to replace all earlier inline choices.
+
 ## Build and use
 
 From the repository root, use Maven 3.9 with a full JDK, for example JDK 21. The build compiles with `--release 8`. The runtime needs Java desktop and XML support, and works headlessly. Maven downloads build plugins. Production and test sources use only JDK APIs.
@@ -129,7 +153,7 @@ Use `;` between classpath entries on Windows. The HTTP example runs until stoppe
 ## Design limits
 
 - Each `page(...)` writes completed physical pages immediately. The PDF becomes complete on `close()`. Physical page references, glyph maps, destinations and cross-reference offsets grow with the document.
-- Put a lazy table directly in `Page.add` on a fixed page. Keep column groups, nested tables, individual paragraphs and rowspan groups small. These are measured in memory. A row group that cannot fit an empty page raises an error.
+- Put a lazy table in `Page.add` or a flow on a fixed page. Keep column groups, nested tables, individual paragraphs and rowspan groups small. These are measured in memory. A row group that cannot fit an empty page raises an error.
 - Use a registered font for Chinese. SVG defaults to vector PDF forms. Call `svg(file).rasterize(2)` to request a bitmap. See [supported SVG features](docs/API.md#svg).
 - PDF attachments use `GoToE`. Excel and ZIP use file annotations. The reader controls opening or saving, and may block either. There are no launch actions or embedded scripts.
 
@@ -152,7 +176,7 @@ PdfStats result = PdfWeave.write(java.nio.file.Paths.get("status.pdf"), pdf -> {
 });
 ```
 
-- Use `fragment`, `when(test, () -> component)` and `each` directly in the page body to stream child blocks. A nested sequence, nested table or nested list must fit its measured container. Supply a fresh source for each rendering. Headers and footers run per physical page. Total page counts require prior knowledge or a separate pass over repeatable data.
+- Use `fragment`, `when(test, () -> component)` and `each` directly in the page body to stream child blocks. Inside an atomic container, all children must fit together. Supply a fresh source for each rendering. Headers and footers run per physical page. Total page counts require prior knowledge or a separate pass over repeatable data.
 - Use `table(columnsOf(fixed(80), enabled ? percent(30) : null, auto()))` or `columnsOf(items, item -> ...)`. Null column definitions are omitted. Match the resulting cell count in every row.
 - `list(...)` accepts nested components, one-based `numbered(i -> i + ")")`, or vector `bullet(PdfList.Bullet.STAR)`, TRIANGLE and DOT. Size controls marker diameter independently of row height. Gutter, gap, color and offset control placement. Reserve enough gutter for wide labels.
 - `canvas(height, painter)` supplies a temporary Drawing with local top-left coordinates in points. Use fill and stroke with Java2D shapes, text, image, clip and transform. Scoped operations restore graphics state. The callback runs during painting. It must not retain the drawing.
