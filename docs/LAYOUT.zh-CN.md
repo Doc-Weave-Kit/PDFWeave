@@ -249,3 +249,9 @@ pdf.page(Page.auto(360).add(
 默认使用基于 Noto 字形制作的三套兼容字体，具体外观与微软原版有差别。[来源与许可](../src/main/resources/pdfweave/NOTICE.txt) 随 JAR 分发。按需加载字体，只有实际绘制的字库才随 PDF 嵌入，每个用到的 TrueType 字库整套嵌入。代码使用 1、2、3 选择符号集，支持传统槽位和 0xF000 加槽位的写法，未定义的槽位可能报缺字。
 
 如果拥有允许服务器使用和文档嵌入的原版授权，在使用任何符号前调用 `pdf.wingdings(Paths.get("private-fonts"))`，目录内按需提供 `wingding.ttf`、`wingdng2.ttf`、`wingdng3.ttf`。显式指定目录后，缺少被调用的文件会报错。也可在有分发授权的私有类路径 `/pdfweave/` 提供同名文件。不要将原版字体提交到公开仓库。
+
+## 片段排版和绘制顺序
+
+[PanelReport](../src/test/java/io/github/docweavekit/pdf/PanelReport.java) 将仪表盘、分区表格、重复卡片标题和分页小计组合成[完整报表](../examples/output/enterprise.pdf)。先扣除物理页页眉页脚，再扣除容器内外边距、片段标题和页脚，表格再预留表头及小计高度。多行合并的单元格整组放置。小计过高会报错。长表格和 Code 直接放在 `card(...).allowSplit()` 下。
+
+阴影先于渐变或纯色填充，圆角路径裁剪子元素，恢复裁剪后绘制外边框。给阴影留外边距，给圆角附近的文字留内边距。装饰线不参与测量。参见[组件指南](COMPONENTS.zh-CN.md)和[阴影对照](../examples/output/panel-comparison.pdf)。

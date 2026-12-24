@@ -4,7 +4,7 @@
 
 ## Generate a report
 
-1. Use `io.github.docweavekit.pdf.*` and `import static io.github.docweavekit.pdf.Blocks.*;`. The public types are `PdfWeave`, `Page`, `PageStyle`, `PageContext`, `Component`, `Table`, `DataTable`, `DataColumn`, `Column`, `Tree`, `Connector`, `Padded` and the nested types of `Blocks`. Check [AnnualReport.java](../src/test/java/io/github/docweavekit/pdf/AnnualReport.java) before inventing helper methods.
+1. Use `io.github.docweavekit.pdf.*` and `import static io.github.docweavekit.pdf.Blocks.*;`. Core public types include `PdfWeave`, `Page`, `PageStyle`, `PageContext`, `Component`, `Table`, `DataTable`, `DataColumn`, `Column`, `Tree`, `Connector`, `Padded` and the nested types of `Blocks`. Check [AnnualReport.java](../src/test/java/io/github/docweavekit/pdf/AnnualReport.java) before inventing helper methods.
 2. Use try-with-resources. Register fonts, styles and attachments before the first page using them. Leave a supplied stream open. For an HTTP endpoint set the MIME type and content disposition first, then pass the response stream directly.
 3. Extract repeatable layout into Java functions returning `Component`. Capture ordinary parameters. Keep content, page dimensions and conditional branches in Java. Use the [ReportTheme.java](../src/test/java/io/github/docweavekit/pdf/ReportTheme.java) for shared appearance.
 4. Use `Page.auto(width)` for summaries. Share defaults via `pdf.pageStyle(PageStyle.pageStyle().margin(24).gap(8).header(...).footer(...))`. Use `Page.a4().fullBleed().cover(image(path), Fit.COVER)` for a cover or `noHeaderFooter()` to keep margins. Use `onPage` for physical page overrides. Section `lastPage` can only change reserved regions. Keep charts proportional with `.size(w,h).contain()`. [PageControlReport.java](../src/test/java/io/github/docweavekit/pdf/PageControlReport.java)
@@ -56,7 +56,7 @@ PdfStats result = PdfWeave.write(java.nio.file.Paths.get("status.pdf"), pdf -> {
 });
 ```
 
-- Use `fragment`, `when(test, () -> component)` and `each` directly in the page body to stream child blocks. Inside an atomic container, all children must fit together. Supply a fresh source for each rendering. Headers and footers run per physical page. Total page counts require prior knowledge or a separate pass over repeatable data.
+- Use `fragment`, `when(test, () -> component)` and `each` directly in the page body to stream child blocks. Inside an atomic container, all children must fit together. Supply a fresh source for each rendering. Headers and footers run per physical page. Use totalPages() for fixed-width totals resolved on close. Layout callbacks cannot use the final count.
 - Use `table(columnsOf(fixed(80), enabled ? percent(30) : null, auto()))` or `columnsOf(items, item -> ...)`. Null column definitions are omitted. Match the resulting cell count in every row.
 - `list(...)` accepts nested components, one-based `numbered(i -> i + ")")`, or vector `bullet(PdfList.Bullet.STAR)`, TRIANGLE and DOT. Size controls marker diameter independently of row height. Gutter, gap, color and offset control placement. Reserve enough gutter for wide labels.
 - `canvas(height, painter)` supplies a temporary Drawing with local top-left coordinates in points. Use fill and stroke with Java2D shapes, text, image, clip and transform. Scoped operations restore graphics state. The callback runs during painting. It must not retain the drawing.
@@ -92,3 +92,7 @@ Before release, run [visual checks](../tools/README.md). Keep columns for weight
 ## Layout verification
 
 Run LayoutGuideReport for Wrap, Grid, flex constraints, fitting and table tails. Run SymbolReport for all three compatible symbol sets. Preserve resource licenses and mappings. For manual javac builds, copy src/main/resources to the runtime classpath. Responsive factories must tolerate a new call at a changed width.
+
+## Component generation rules
+
+Read [the component contract](COMPONENTS.md) and [RoadmapChecks](../src/test/java/io/github/docweavekit/pdf/RoadmapChecks.java). Prefer `card(code(source).language(Language.JAVA).lineNumbers()).macos().title("Main.java").radius(10).shadow().allowSplit().repeatHeader()` for a long listing. Use `PdfStyle.style().underline(u -> u.dotted())` for shared text. Use `radiusTop(8)` for a header table. Default shadows are vector masks, Gaussian is explicit. Select explicit diff rows and a fresh lexer per scan. In repeatable bands and layout callbacks use only deterministic components with fresh inputs. Never collect an iterator for navigation. For front matter pass the same Heading objects to toc and the body, then close the writer before reading bytes. Run Checks and tools/check_components.py.

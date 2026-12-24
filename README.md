@@ -6,6 +6,28 @@ Create PDF 1.7 reports from Java components, with a Java 8 API target and **no t
 
 [![Page two of the example, showing two metrics and the monthly trend](examples/overview.png)](examples/output/annual-report.pdf)
 
+## Streaming reports and code windows
+
+Use a declared heading plan for a front contents page. A trailing `toc()` collects headings from sections already emitted. Page references and totals resolve on close. The [component guide](docs/COMPONENTS.md) explains bounded lookahead, corner clipping, VECTOR and GAUSSIAN shadows, and automatic underline metrics.
+
+[Panels and shadows](examples/output/panel-comparison.pdf) · [Cards](examples/output/cards.pdf) · [Source code](examples/output/code.pdf) · [Text decorations](examples/output/decorations.pdf) · [Navigation](examples/output/navigation.pdf) · [Grouped report](examples/output/enterprise.pdf)
+
+```java
+Heading review = heading(1, "review", "Review");
+pdf.page(Page.a4().add(toc(review), totalPages()));
+pdf.page(Page.a4().add(
+    review.keepWithNext(),
+    card(code("int count = 42;\nreturn count;")
+        .language(Language.JAVA).theme(CodeTheme.GITHUB_LIGHT)
+        .fontSize(10).lineNumbers().startLine(100).wrap(true).padding(10))
+        .macos().title("Review.java").radius(10).shadow()
+        .allowSplit().repeatHeader(),
+    text("Invalid").underline(u -> u.wavy().color("#cc3344")
+        .width(0.8).offset(0.5).amplitude(1.2).wavelength(4)),
+    pageRef("review")
+));
+```
+
 ## Layout and symbols
 
 [Layout, image fitting and table pagination](docs/LAYOUT.md) includes eight tested snippets. Run `mvn test` and open `target/examples/layout-guide.pdf` for cards, pictures and tables. Compare arrows in `target/examples/symbols.pdf`.
@@ -223,7 +245,7 @@ PdfStats result = PdfWeave.write(java.nio.file.Paths.get("status.pdf"), pdf -> {
 });
 ```
 
-- Use `fragment`, `when(test, () -> component)` and `each` directly in the page body to stream child blocks. Inside an atomic container, all children must fit together. Supply a fresh source for each rendering. Headers and footers run per physical page. Total page counts require prior knowledge or a separate pass over repeatable data.
+- Use `fragment`, `when(test, () -> component)` and `each` directly in the page body to stream child blocks. Inside an atomic container, all children must fit together. Supply a fresh source for each rendering. Headers and footers run per physical page. Use totalPages() for fixed-width totals resolved on close. Layout callbacks cannot use the final count.
 - Use `table(columnsOf(fixed(80), enabled ? percent(30) : null, auto()))` or `columnsOf(items, item -> ...)`. Null column definitions are omitted. Match the resulting cell count in every row.
 - `list(...)` accepts nested components, one-based `numbered(i -> i + ")")`, or vector `bullet(PdfList.Bullet.STAR)`, TRIANGLE and DOT. Size controls marker diameter independently of row height. Gutter, gap, color and offset control placement. Reserve enough gutter for wide labels.
 - `canvas(height, painter)` supplies a temporary Drawing with local top-left coordinates in points. Use fill and stroke with Java2D shapes, text, image, clip and transform. Scoped operations restore graphics state. The callback runs during painting. It must not retain the drawing.

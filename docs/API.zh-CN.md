@@ -13,6 +13,26 @@ import static io.github.docweavekit.pdf.Blocks.Side.*;
 import java.nio.file.*;
 ```
 
+## 组件 API
+
+[流式组件](COMPONENTS.zh-CN.md) 介绍片段页眉页脚、尺寸、表格回调、绘制层、阴影、装饰线、Card、Code、词法分析、书签和页码引用。接口兼容 Java 8。原有单值圆角在面板上默认裁剪内容，可用 `.clip(false)` 关闭。字体度量取代了固定的 1.5 pt 偏移和 0.55 pt 线宽。需要保留链接又隐藏下划线时使用 `.underline(false)`。
+
+```java
+Heading review = heading(1, "review", "Review");
+pdf.page(Page.a4().add(toc(review), totalPages()));
+pdf.page(Page.a4().add(
+    review.keepWithNext(),
+    card(code("int count = 42;\nreturn count;")
+        .language(Language.JAVA).theme(CodeTheme.GITHUB_LIGHT)
+        .fontSize(10).lineNumbers().startLine(100).wrap(true).padding(10))
+        .macos().title("Review.java").radius(10).shadow()
+        .allowSplit().repeatHeader(),
+    text("Invalid").underline(u -> u.wavy().color("#cc3344")
+        .width(0.8).offset(0.5).amplitude(1.2).wavelength(4)),
+    pageRef("review")
+));
+```
+
 ## 布局控制入口
 
 [布局、图片裁剪与表格分页实战](LAYOUT.zh-CN.md) 详细说明以下方法，附四页实例和符号编号。
@@ -233,7 +253,7 @@ pdf.page(Page.a4().anchor("detail")
     .add(text("Results")));
 ```
 
-封面独立成节，正文可用 `n - 1` 从 1 重新编号。一次流式输出时还不知道最终页数。如需印刷总页数，应预先计算。背景和浮层会在本节续页重复。
+封面独立成节，正文可用 `n - 1` 从 1 重新编号。一次流式输出时还不知道最终页数。可以用 totalPages() 在关闭文档时填入总页数。背景和浮层会在本节续页重复。
 
 ## 富文本
 
@@ -506,7 +526,7 @@ PdfStats result = PdfWeave.write(java.nio.file.Paths.get("status.pdf"), pdf -> {
 });
 ```
 
-- 在页面顶层用 `fragment`、`when(test, () -> component)`、`each` 逐块渲染。整体排版的容器需要一次容纳全部子组件。每次渲染提供新的数据源。页眉、页脚按实际页执行，总页数需要预先知道或使用可重复数据另行统计。
+- 在页面顶层用 `fragment`、`when(test, () -> component)`、`each` 逐块渲染。整体排版的容器需要一次容纳全部子组件。每次渲染提供新的数据源。页眉、页脚按实际页执行，用 totalPages() 预留固定位置，在关闭文档时填入总页数。排版回调无法提前获取最终数字。
 - 用 `table(columnsOf(fixed(80), enabled ? percent(30) : null, auto()))` 或 `columnsOf(items, item -> ...)` 组合表格列。跳过 null 列，单元格数量也需相应调整。
 - `list(...)` 支持嵌套组件、从 1 开始的 `numbered(i -> i + ")")`，以及 `bullet(PdfList.Bullet.STAR)`、TRIANGLE 和 DOT 矢量标记。size 不改变行高，gutter、gap、color、offset 控制预留宽度、间距、颜色和偏移。较宽编号需要预留足够空间。
 - `canvas(height, painter)` 提供临时 Drawing。局部左上角为原点，单位为磅。支持 Java2D 形状填充和描边、文字、图片、裁剪和变换。作用域结束后恢复图形状态。绘制回调结束后不可继续使用 Drawing。

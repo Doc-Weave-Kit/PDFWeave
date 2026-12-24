@@ -13,6 +13,26 @@ import static io.github.docweavekit.pdf.Blocks.Side.*;
 import java.nio.file.*;
 ```
 
+## Component APIs
+
+[Streaming components](COMPONENTS.md) covers flow bands, sizing, table callbacks, layers, shadows, decorations, Card, Code, lexers, outlines and fixed page references. These APIs target Java 8. Existing scalar border radii now clip panel contents by default. Use `.clip(false)` for open corners. Decoration metrics replace the fixed 1.5 pt offset and 0.55 pt stroke. Set `.underline(false)` to retain a link without an underline.
+
+```java
+Heading review = heading(1, "review", "Review");
+pdf.page(Page.a4().add(toc(review), totalPages()));
+pdf.page(Page.a4().add(
+    review.keepWithNext(),
+    card(code("int count = 42;\nreturn count;")
+        .language(Language.JAVA).theme(CodeTheme.GITHUB_LIGHT)
+        .fontSize(10).lineNumbers().startLine(100).wrap(true).padding(10))
+        .macos().title("Review.java").radius(10).shadow()
+        .allowSplit().repeatHeader(),
+    text("Invalid").underline(u -> u.wavy().color("#cc3344")
+        .width(0.8).offset(0.5).amplitude(1.2).wavelength(4)),
+    pageRef("review")
+));
+```
+
 ## Layout controls
 
 [Layout, image fitting and table pagination](LAYOUT.md) explains these methods with a four-page example and symbol codes.
@@ -232,7 +252,7 @@ pdf.page(Page.a4().anchor("detail")
     .add(text("Results")));
 ```
 
-The callback can offset page numbers or use a custom format. Total pages are unknown during streaming. Precompute a total separately if a printed total is required. A cover or overlay repeats on continuation pages of its own section.
+The callback can offset page numbers or use a custom format. Use totalPages() for a late-bound printed total. The final count remains unknown to layout callbacks. A cover or overlay repeats on continuation pages of its own section.
 
 ## Text and links
 
@@ -505,7 +525,7 @@ PdfStats result = PdfWeave.write(java.nio.file.Paths.get("status.pdf"), pdf -> {
 });
 ```
 
-- Use `fragment`, `when(test, () -> component)` and `each` directly in the page body to stream child blocks. Inside an atomic container, all children must fit together. Supply a fresh source for each rendering. Headers and footers run per physical page. Total page counts require prior knowledge or a separate pass over repeatable data.
+- Use `fragment`, `when(test, () -> component)` and `each` directly in the page body to stream child blocks. Inside an atomic container, all children must fit together. Supply a fresh source for each rendering. Headers and footers run per physical page. Use totalPages() for fixed-width totals resolved on close. Layout callbacks cannot use the final count.
 - Use `table(columnsOf(fixed(80), enabled ? percent(30) : null, auto()))` or `columnsOf(items, item -> ...)`. Null column definitions are omitted. Match the resulting cell count in every row.
 - `list(...)` accepts nested components, one-based `numbered(i -> i + ")")`, or vector `bullet(PdfList.Bullet.STAR)`, TRIANGLE and DOT. Size controls marker diameter independently of row height. Gutter, gap, color and offset control placement. Reserve enough gutter for wide labels.
 - `canvas(height, painter)` supplies a temporary Drawing with local top-left coordinates in points. Use fill and stroke with Java2D shapes, text, image, clip and transform. Scoped operations restore graphics state. The callback runs during painting. It must not retain the drawing.

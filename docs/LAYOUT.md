@@ -249,3 +249,9 @@ pdf.page(Page.auto(360).add(
 Three built-in compatible fonts use Noto glyphs and differ visually from Microsoft originals. The JAR includes [source and license information](../src/main/resources/pdfweave/NOTICE.txt). Loading is lazy. Only faces used in painting are embedded, each as a full TrueType face. Choose sets 1, 2 or 3 with legacy slots or 0xF000 plus the slot. Undefined positions may raise a missing-glyph error.
 
 If licensed for your deployment and document embedding, call `pdf.wingdings(Paths.get("private-fonts"))` before using any symbols. Supply `wingding.ttf`, `wingdng2.ttf` and `wingdng3.ttf` as needed. Explicit directories fail if a requested file is absent. A licensed private classpath may also supply those names under `/pdfweave/`. Keep proprietary originals out of the public repository.
+
+## Fragment layout and paint order
+
+[PanelReport](../src/test/java/io/github/docweavekit/pdf/PanelReport.java) combines a dashboard, a regional table, repeated Card headers and page-local subtotals. Look at [the resulting ledger](../examples/output/enterprise.pdf). Each page reserves its own furniture. The inner flow subtracts panel insets and measured header/footer bands, then the table subtracts its repeated headings and fixed subtotal budget. A row spanning several physical rows is admitted as one group. A footer that exceeds its budget fails. For long sources place the table or Code directly under `card(...).allowSplit()`.
+
+A shadow precedes the gradient or flat fill. The rounded path clips children. The outline follows restoration of the clip. Reserve a margin for shadows and padding for glyphs near corners. Adding decoration lines to code or body text never reserves space. See the [component guide](COMPONENTS.md) and [comparison](../examples/output/panel-comparison.pdf).

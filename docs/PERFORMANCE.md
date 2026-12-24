@@ -56,3 +56,9 @@ target/code-100000-repeat.pdf 1816 39709664 6697401 1961 0 3928 0 3624.19
 The 1,000 identical VECTOR cards share a single luminosity mask. With varying dimensions the same job uses 1,000 masks. The Gaussian cost rises sharply for distinct dimensions. Prefer VECTOR for variable layouts. Exact-size caching retains up to 128 IDs and keys, with pixel buffers released after form emission. Nine-slice reconstruction would also need to handle asymmetric overlapping corner regions and seams. It is deferred until a measured workload justifies it.
 
 The writer keeps PDF object offsets, page IDs, used glyphs and navigation metadata to finalize cross-references. Table rows and code visual lines are scoped to the current fragment and pending lookahead. The source String and the longest tokenized line are still resident. Do not infer constant memory across arbitrary page, glyph or destination counts.
+
+## Reader acceptance
+
+Run the tests with the fonts pinned in [the visual harness](../tools/README.md), then run `python3 tools/check_components.py`. OpenJDK 8u442 and OpenJDK 21 both passed 2,526 checks. The two bilingual component guide examples compiled and executed on Java 8. Poppler and MuPDF rendered 27 pages across the six new PDFs. The enterprise fixture verifies ordered source IDs, page subtotals and links. No desktop Acrobat, Preview or print-device test was performed.
+
+The original 0aedb6e pixel comparison remains intentionally strict. It reports changed pixels on 11 pages in annual-report, attachments, flow and layout after changes to decoration metrics and rounded panel rendering. Page sizes, text, annotation rectangles and links were unchanged on those comparisons. Keep the original baseline for review and inspect the generated differences before adopting a new reference. Do not treat this as a pixel-identical release.

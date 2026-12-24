@@ -56,7 +56,7 @@ PdfStats result = PdfWeave.write(java.nio.file.Paths.get("status.pdf"), pdf -> {
 });
 ```
 
-- 在页面顶层用 `fragment`、`when(test, () -> component)`、`each` 逐块渲染。整体排版的容器需要一次容纳全部子组件。每次渲染提供新的数据源。页眉、页脚按实际页执行，总页数需要预先知道或使用可重复数据另行统计。
+- 在页面顶层用 `fragment`、`when(test, () -> component)`、`each` 逐块渲染。整体排版的容器需要一次容纳全部子组件。每次渲染提供新的数据源。页眉、页脚按实际页执行，用 totalPages() 预留固定位置，在关闭文档时填入总页数。排版回调无法提前获取最终数字。
 - 用 `table(columnsOf(fixed(80), enabled ? percent(30) : null, auto()))` 或 `columnsOf(items, item -> ...)` 组合表格列。跳过 null 列，单元格数量也需相应调整。
 - `list(...)` 支持嵌套组件、从 1 开始的 `numbered(i -> i + ")")`，以及 `bullet(PdfList.Bullet.STAR)`、TRIANGLE 和 DOT 矢量标记。size 不改变行高，gutter、gap、color、offset 控制预留宽度、间距、颜色和偏移。较宽编号需要预留足够空间。
 - `canvas(height, painter)` 提供临时 Drawing。局部左上角为原点，单位为磅。支持 Java2D 形状填充和描边、文字、图片、裁剪和变换。作用域结束后恢复图形状态。绘制回调结束后不可继续使用 Drawing。
@@ -92,3 +92,7 @@ row(
 ## 布局验证
 
 用 LayoutGuideReport 检查 Wrap、Grid、弹性约束、图片裁剪和末页行数。用 SymbolReport 检查三套兼容字体，保留 src/main/resources 里的许可与映射。手工运行 javac 时也要把资源复制到类路径。跨页宽度变化时，responsive 工厂必须可重复调用。
+
+## 新组件生成约定
+
+先读[组件约定](COMPONENTS.zh-CN.md)和 [RoadmapChecks](../src/test/java/io/github/docweavekit/pdf/RoadmapChecks.java)。长代码窗口可用 `card(code(source).language(Language.JAVA).lineNumbers()).macos().title("Main.java").radius(10).shadow().allowSplit().repeatHeader()`。共享文字样式用 `PdfStyle.style().underline(u -> u.dotted())`，表格顶部圆角用 `radiusTop(8)`。默认阴影用矢量蒙版，高斯须显式选择。增删行显式标注，每次扫描创建独立 Lexer。重复标题、页脚和测量回调要可重复执行，不可复用同一个游标。前置目录与正文共用 Heading，禁止为目录收集全部数据。关闭文档后再读取字节。执行 Checks 和 tools/check_components.py。
