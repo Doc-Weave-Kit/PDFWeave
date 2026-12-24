@@ -22,6 +22,15 @@ final class RoadmapChecks {
             pdf.debugLayout(trace,2).page(page(30,text("A"),text("B"),text("C")));
         }
         check(new String(Files.readAllBytes(trace),"UTF-8").endsWith("\"truncated\":true}"),"bounded trace");
+        result=pages(page(45,flow(space(23),space(23)).firstHeader(text("First")).continuationHeader(text("More"))));
+        check(result.size()==2 && result.get(0).contains(encoded("First")) &&
+                result.get(1).contains(encoded("More")),"reserve local headers");
+        check(pages(page(50,space(1).fixedWidth(100).aspectRatio(2),space(1))).size()==2,"aspect ratio");
+        check(pages(page(60,space(5),space(1).fillRemaining(),space(1))).size()==2,"fill");
+        pages(page(50,responsive(ctx->{
+            check(ctx.page().pageNumber()==1 && ctx.bodyHeight()==50 && ctx.availableHeight()==50,"context");
+            return text("Selected");
+        })));
         // next
     }
 }

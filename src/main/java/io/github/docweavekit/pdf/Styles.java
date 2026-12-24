@@ -167,7 +167,8 @@ final class Styles {
         String label;
         Blocks.Overflow overflow=Blocks.Overflow.ERROR;
         double minScale=.5;
-        double maxHeight, fixedHeight;
+        double maxHeight, fixedHeight, ratio;
+        boolean computed;
         double contentLimit() {
             double limit=fixedHeight>0 ? fixedHeight : maxHeight;
             return limit==0 ? Double.POSITIVE_INFINITY : limit-pad[0]-pad[2];
@@ -384,6 +385,13 @@ final class Styles {
             double w = maxWidth == 0 ? available : Math.min(maxWidth, available);
             if (w < minWidth-.001 || w <= horizontal())
                 throw new IllegalArgumentException(label + " needs more width, available " + w + " pt");
+            if (ratio>0) {
+                double expected=(w-outside(1)-outside(3))/ratio;
+                if (!Double.isFinite(expected) || (!computed && fixedHeight>0 && Math.abs(fixedHeight-expected)>.001))
+                    throw new IllegalArgumentException("Conflicting aspect ratio for "+label);
+                computed=true;
+                fixedHeight=expected;
+            }
             if ((maxHeight>0 && (min>maxHeight || fixedHeight>maxHeight || pad[0]+pad[2]>maxHeight))
                     || (fixedHeight>0 && (fixedHeight<min || pad[0]+pad[2]>fixedHeight)))
                 throw new IllegalArgumentException("Conflicting height limits for " + label);

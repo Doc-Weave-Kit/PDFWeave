@@ -104,6 +104,12 @@ public final class Blocks {
 
     public static final class Sequence extends Block<Sequence> {
         final Iterable<Component> items;
+        Bands bands;
+        private Bands bands() { return bands==null ? bands=new Bands() : bands; }
+        public Sequence firstHeader(Component header) { bands().first=header; return this; }
+        public Sequence continuationHeader(Component header) { bands().next=header; return this; }
+        public Sequence repeatHeader(Component header) { return firstHeader(header).continuationHeader(header); }
+        public Sequence repeatFooter(Component footer) { bands().footer=footer; return this; }
         private final double gap;
         PageDecoration decoration=PageDecoration.CLONE;
         public Sequence pageDecoration(PageDecoration value) {
@@ -125,6 +131,9 @@ public final class Blocks {
             view.together = together;
             view.keep = keep;
             view.avoid = avoid;
+            view.bands=bands;
+            view.ratio=ratio;
+            view.fill=fill;
             view.classes = classes;
             view.id = id;
             view.flex = flex;
@@ -152,16 +161,22 @@ public final class Blocks {
                 checkHeight(pdf,height);
                 result.add(box);
             }
-            return result.isEmpty() ? Box.HIDDEN : Box.stack(result,spacing);
+            if (result.isEmpty()) return Box.HIDDEN;
+            Box body=Box.stack(result,spacing);
+            if (bands==null) return body;
+            Bands local=bands.copy();
+            local.measure(pdf,s,width,1);
+            return local.surround(body);
         }
         @Override void flow(Flow f) {
             Style s = f.current;
-            if (gap < 0 && inline == null && classes.isEmpty() && margin==null && !hasPadding() && !s.matched && !keep && !avoid) {
+            if (gap < 0 && inline == null && classes.isEmpty() && margin==null && !hasPadding() && !s.matched && !keep && !avoid && bands==null) {
                 f.render(items);
                 return;
             }
             Flow child = new Flow(f, s, gap, keep, decoration);
             child.preferWhole=avoid;
+            child.bands(bands);
             child.render(items);
             child.finish();
         }
@@ -276,6 +291,17 @@ public final class Blocks {
         public B maxHeight(double pt) { return style(PdfStyle.style().set("max-height",Double.toString(pt))); }
         public B fixedHeight(double pt) { return style(PdfStyle.style().set("height",Double.toString(pt))); }
 
+        double ratio;
+        boolean fill;
+        public B fixedWidth(double pt) {
+            positive(pt);
+            return minWidth(pt).maxWidth(pt).basis(fixed(pt));
+        }
+        @SuppressWarnings("unchecked")
+        public B aspectRatio(double widthOverHeight) { ratio=positive(widthOverHeight); return (B)this; }
+        @SuppressWarnings("unchecked")
+        public B fillRemaining() { fill=true; return (B)this; }
+
         int span=1;
         @SuppressWarnings("unchecked")
         public B colSpan(int count) {
@@ -389,6 +415,7 @@ public final class Blocks {
             Style s = pdf.styles.resolve(parent, element, classes);
             s.label = label();
             if (margin!=null) s.margin=margin.clone();
+            s.ratio=ratio;
             s.overflow=overflow;
             s.minScale=minScale;
             if (inline != null) inline.apply(s);
@@ -714,7 +741,24 @@ public final class Blocks {
 
     public static final class LayoutContext {
         private final double width;
-        LayoutContext(double width) { this.width=width; }
+        private final double available, bodyWidth, bodyHeight;
+        private final PageContext page;
+        private final int fragment;
+        LayoutContext(double width,PdfWeave pdf) {
+            this.width=width;
+            Flow f=pdf.measuring;
+            PageFrame frame=f==null ? null : f.physical();
+            page=frame==null ? null : frame.context;
+            available=f==null || f.page.height==0 ? Double.NaN : Math.max(0,f.remaining());
+            bodyWidth=frame==null ? width : frame.bodyWidth;
+            bodyHeight=frame==null || f.page.height==0 ? Double.NaN : frame.capacity;
+            fragment=f==null ? 1 : f.fragment();
+        }
+        public PageContext page() { return page; }
+        public int fragmentNumber() { return fragment; }
+        public double availableHeight() { return available; }
+        public double bodyWidth() { return bodyWidth; }
+        public double bodyHeight() { return bodyHeight; }
         public double width() { return width; }
     }
 
@@ -734,7 +778,7 @@ public final class Blocks {
             Remeasure outer=pdf.active;
             try {
                 pdf.active=null;
-                return factory.apply(new LayoutContext(width)).render().measure(pdf,style,width);
+                return factory.apply(new LayoutContext(width,pdf)).render().measure(pdf,style,width);
             } finally { pdf.active=outer; }
         }
     }

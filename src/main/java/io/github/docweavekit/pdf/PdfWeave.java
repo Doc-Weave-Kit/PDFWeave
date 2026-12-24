@@ -60,6 +60,7 @@ public final class PdfWeave implements AutoCloseable {
         return active == null ? items : () -> active.iterator(items);
     }
 
+    Flow measuring;
     double atomicLimit = 14400;
     private long layoutStart, previousWork;
     private boolean layingOut;

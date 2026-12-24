@@ -62,6 +62,16 @@ final class Flow {
         refresh();
     }
 
+    private Bands bands;
+    void bands(Bands templates) {
+        if (templates!=null) {
+            bands=templates.copy();
+            refresh();
+        }
+    }
+    PageFrame physical() { return parent==null ? frame : parent.physical(); }
+    int fragment() { return parent==null ? physical().context.sectionPageNumber() : fragmentNumber; }
+
     private void refresh() {
         if (parent == null) {
             baseWidth = frame.bodyWidth;
@@ -72,6 +82,7 @@ final class Flow {
             baseWidth = root.inner(outerWidth);
         }
         root.containerGap = gap;
+        if (bands!=null) bands.measure(pdf,root,baseWidth,fragmentNumber);
         if (parent==null && current!=null && current.margin!=null) current.margin[0]=0;
         width = current == null ? baseWidth : current.constrain(baseWidth);
     }
@@ -101,6 +112,8 @@ final class Flow {
             if (!(block instanceof Break || block instanceof Reserve)) prepare();
             String previous = label;
             label = block.label();
+            Flow previousFlow=pdf.measuring;
+            pdf.measuring=this;
             Style previousStyle = current;
             double available = width;
             int heldBefore = keepFrom;
@@ -109,7 +122,12 @@ final class Flow {
                 Style rule = current = block.style(pdf,root);
                 if (parent==null && boxes.isEmpty() && rule.margin!=null) rule.margin[0]=0;
                 width = rule.constrain(available);
-                if (block.together || rule.fixedHeight>0 || rule.maxHeight>0)
+                if (block.fill) {
+                    if (page.height==0 || rule.fixedHeight>0 || rule.maxHeight>0)
+                        throw new IllegalArgumentException("fillRemaining needs a finite body without fixed/max height");
+                    Block<?> target=block;
+                    place(w -> target.measure(pdf,root,w).stretch(Math.max(0,remaining())));
+                } else if (block.together || rule.fixedHeight>0 || rule.maxHeight>0)
                     atomic(block);
                 else block.flow(this);
                 if (block.keep && !boxes.isEmpty()
@@ -123,6 +141,7 @@ final class Flow {
                 throw new LayoutFailure(path() + " (fragment "+fragmentNumber+", width "+PdfOutput.n(width)+" pt)" + ", page " + (pdf.pageCount()+1) + ": " + e.getMessage(), e);
             } finally {
                 label = previous;
+                pdf.measuring=previousFlow;
                 current = previousStyle;
                 width = current == null ? baseWidth : current.constrain(baseWidth);
             }
@@ -151,7 +170,7 @@ final class Flow {
         if (parent != null) {
             double outer = parent.remaining();
             if (root.min > outer + .001) return -1;
-            room = outer-root.verticalInsets();
+            room = outer-root.verticalInsets()-(bands==null ? 0 : bands.height());
         }
         return room - used - (boxes.isEmpty() ? 0 : gap);
     }
@@ -227,14 +246,22 @@ final class Flow {
                 if (part.margin!=null) part.margin[2]=0;
             }
         }
-        Box result = Box.stack(children,gap).wrap(part,outerWidth);
+        Box content=Box.stack(children,gap);
+        if (bands!=null) content=bands.surround(content);
+        Box result = content.wrap(part,outerWidth);
         if (variable && movable) result.resize = available -> {
             double w = root.constrain(available);
             double spacing = localGap < 0 ? parent.gap : localGap;
             root.containerGap = spacing;
             List<Box> resized = new ArrayList<>();
             for (Box b : children) resized.add(b.resize == null ? b : b.resize.apply(root.inner(w)));
-            return Box.stack(resized,spacing).wrap(root,w);
+            Box body=Box.stack(resized,spacing);
+            if (bands!=null) {
+                Bands copy=bands.copy();
+                copy.measure(pdf,root,root.inner(w),fragmentNumber);
+                body=copy.surround(body);
+            }
+            return body.wrap(root,w);
         };
         return result;
     }
