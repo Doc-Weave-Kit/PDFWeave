@@ -13,6 +13,20 @@ final class TextLayout {
     private final List<Double> gaps = new ArrayList<>();
     private final NavigableSet<Integer> boundaries = new TreeSet<>();
 
+    // Keep source positions only when a page rule can change the available width.
+    private static final class Paragraph {
+        final List<Letter> letters;
+        final Style style;
+        Paragraph(List<Letter> letters, Style style) {
+            this.letters = letters;
+            this.style = style;
+        }
+    }
+    private final List<Paragraph> paragraphs = new ArrayList<>();
+    private final List<Integer> offsets = new ArrayList<>();
+    private boolean responsive, movable;
+    private int previousLines;
+
     TextLayout(Text text, PdfWeave pdf, Style base) {
         this.text = text;
         this.pdf = pdf;
@@ -85,9 +99,9 @@ final class TextLayout {
         for (int i=0; i<text.runs.size(); i++) {
             if (text.paragraphs != null && text.paragraphs.containsKey(i)) {
                 if (i>0) {
-                    paragraph(letters,paragraph,width,true);
-                    if (boxes.size()>=text.limit) break;
-                    letters.clear();
+                    save(letters,paragraph,width,true);
+                    if (!responsive && boxes.size()>=text.limit) break;
+                    letters = new ArrayList<>();
                 }
                 paragraph = text.paragraphStyle(pdf,base,i);
             }
@@ -102,19 +116,24 @@ final class TextLayout {
                 letters.add(cp=='\n' ? null : new Letter(face.glyph(cp,pdf.out),style,run.action));
             }
         }
-        if (boxes.size()<text.limit) paragraph(letters,paragraph,width,false);
+        if (responsive || boxes.size()<text.limit) save(letters,paragraph,width,false);
         boundaries.add(boxes.size());
     }
 
-    private void paragraph(List<Letter> letters, Style style, double width, boolean more) {
-        boundaries.add(boxes.size());
-        int start = 0;
-        boolean first = true;
+    private void save(List<Letter> letters, Style style, double width, boolean more) {
+        if (responsive) paragraphs.add(new Paragraph(letters,style));
+        if (boxes.size()<text.limit) paragraph(letters,style,width,more,0);
+    }
+
+    private void paragraph(List<Letter> letters, Style style, double width, boolean more, int start) {
+        if (start == 0 || boxes.isEmpty()) boundaries.add(boxes.size());
+        boolean first = start == 0;
         do {
             pdf.out.checkpoint();
             double indent = first ? style.firstIndent : style.hanging;
             double area = Blocks.positive(width-indent);
-            boolean last = boxes.size()+1 == text.limit;
+            if (responsive) offsets.add(start);
+            boolean last = previousLines+boxes.size()+1 == text.limit;
             int end = LineBreaker.end(letters,start,area,style.wrap,last);
             boolean hard = end < letters.size() && letters.get(end)==null;
             boolean soft = end < letters.size() && !hard;
@@ -165,9 +184,46 @@ final class TextLayout {
         return end-from < orphans ? from : end;
     }
 
+    private void remainder(TextLayout target, int start, double width) {
+        int para = boundaries.headSet(start,true).size()-1;
+        int offset = offsets.get(start);
+        if (target == this) {
+            boxes.subList(start,boxes.size()).clear();
+            gaps.subList(start,gaps.size()).clear();
+            offsets.subList(start,offsets.size()).clear();
+            boundaries.tailSet(start,false).clear();
+        } else target.previousLines = start;
+        for (int i=para;i<paragraphs.size() && target.previousLines+target.boxes.size()<text.limit;i++) {
+            Paragraph p = paragraphs.get(i);
+            target.paragraph(p.letters,p.style,width,i+1<paragraphs.size(),i==para ? offset : 0);
+        }
+        target.boundaries.add(target.boxes.size());
+    }
+
+    private Box fragment(int from,int to,double width) {
+        Box b = group(from,to).wrap(base,width);
+        if (movable && to == boxes.size()) {
+            b.resize = available -> {
+                double w = base.constrain(available);
+                TextLayout tail = new TextLayout(text,pdf,base);
+                remainder(tail,from,base.inner(w));
+                return tail.group(0,tail.boxes.size()).wrap(base,w);
+            };
+        }
+        return b;
+    }
+
     void flow(Flow f,int orphans,int widows) {
-        layout(base.inner(f.width));
+        responsive = f.variable;
+        movable = responsive && (f.movable || text.keep);
+        double width = base.inner(f.width);
+        layout(width);
         for (int start=0; start<boxes.size();) {
+            double available = base.inner(f.width);
+            if (available != width) {
+                width = available;
+                remainder(this,start,width);
+            }
             int end = start;
             double h = 0;
             while (end<boxes.size()) {
@@ -184,10 +240,10 @@ final class TextLayout {
                 f.next(base.height(group(start,start+min).h),", line "+(start+1));
                 continue;
             }
-            f.add(group(start,end).wrap(base,f.width));
+            f.add(fragment(start,end,f.width));
             if (text.keep && end==boxes.size() && end>start+1) {
                 int cut = legalEnd(start,end-1,orphans,widows);
-                if (cut>start) f.allowSplit(group(start,cut).wrap(base,f.width),group(cut,end).wrap(base,f.width));
+                if (cut>start) f.allowSplit(group(start,cut).wrap(base,f.width),fragment(cut,end,f.width));
             }
             start=end;
             if (start<boxes.size()) f.next(base.height(boxes.get(start).h),", line "+(start+1));

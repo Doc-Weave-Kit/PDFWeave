@@ -3,17 +3,19 @@ package io.github.docweavekit.pdf;
 import static io.github.docweavekit.pdf.Blocks.*;
 
 import java.util.*;
-import java.util.function.IntFunction;
+import java.util.function.*;
 
 /** One logical section, possibly producing several physical pages. */
-public final class Page {
+public final class Page extends PageOptions<Page> {
     final double width, height;
-    double margin = 32, gap = 8;
+    private PageStyle style = PageStyle.pageStyle();
+    private PageStyle inline = PageStyle.pageStyle();
+    PageStyle last;
     final List<Component> body = new ArrayList<>();
     final List<Overlay> overlays = new ArrayList<>();
-    IntFunction<Component> header, footer;
     String anchor, classes = "";
     Picture cover;
+    Fit coverFit;
 
     private Page(double w, double h) {
         width = positive(w);
@@ -38,15 +40,46 @@ public final class Page {
         return fixed(595.28, 841.89);
     }
 
-    public Page margin(double value) {
-        margin = nonnegative(value);
+    public Page style(PageStyle value) {
+        style = Objects.requireNonNull(value);
         return this;
     }
 
-    public Page gap(double value) {
-        gap = nonnegative(value);
+    @Override Page change(Consumer<PageStyle.Resolved> patch,boolean geometry) {
+        inline = inline.change(patch,geometry);
         return this;
     }
+
+    @Override Page rule(Predicate<PageContext> test,PageStyle patch) {
+        inline = inline.rule(test,patch);
+        return this;
+    }
+
+    /** Replace or hide furniture in the reserved space on the final page of this section. */
+    public Page lastPage(UnaryOperator<PageStyle> configure) {
+        PageStyle patch = PageStyle.patch(configure);
+        if (patch.geometry) throw new IllegalArgumentException("lastPage only accepts headers and footers");
+        last = patch;
+        return this;
+    }
+
+    boolean variable(PageStyle defaults) {
+        return defaults.variable() || style.variable() || inline.variable();
+    }
+
+    PageStyle.Resolved resolve(PageStyle defaults, PageContext context) {
+        PageStyle.Resolved settings = new PageStyle.Resolved();
+        defaults.apply(settings,context);
+        style.apply(settings,context);
+        inline.apply(settings,context);
+        return settings;
+    }
+
+    // Retain the original method descriptors for clients compiled against earlier versions.
+    @Override public Page margin(double value) { return super.margin(value); }
+    @Override public Page gap(double value) { return super.gap(value); }
+    @Override public Page header(IntFunction<Component> fn) { return super.header(fn); }
+    @Override public Page footer(IntFunction<Component> fn) { return super.footer(fn); }
 
     public Page anchor(String name) {
         anchor = Objects.requireNonNull(name);
@@ -58,18 +91,15 @@ public final class Page {
         return this;
     }
 
-    public Page header(IntFunction<Component> fn) {
-        header = fn;
-        return this;
-    }
-
-    public Page footer(IntFunction<Component> fn) {
-        footer = fn;
-        return this;
-    }
-
     public Page cover(Picture image) {
+        coverFit = null;
         cover = image;
+        return this;
+    }
+
+    public Page cover(Picture image, Fit fit) {
+        cover = Objects.requireNonNull(image);
+        coverFit = Objects.requireNonNull(fit);
         return this;
     }
 

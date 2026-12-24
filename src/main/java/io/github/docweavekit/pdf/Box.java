@@ -12,6 +12,7 @@ final class Box {
 
     final double h, baseline;
     final Paint paint;
+    java.util.function.DoubleFunction<Box> resize;
 
     Box(double h, Paint p) {
         this(h, Double.NaN, p);

@@ -43,9 +43,9 @@ public final class PdfList extends Block<PdfList> {
 
     private Box item(PdfWeave pdf, Styles.Style s, double width, Component value, int index) {
         pdf.out.checkpoint();
-        Box body = value.render().measure(pdf,s,positive(width-gutter));
+        Box body = pdf.render(value).measure(pdf,s,positive(width-gutter));
         if (body == Box.HIDDEN) return body;
-        Box label = numbers == null ? null : text(numbers.apply(index)).measure(pdf,s,positive(gutter-gap));
+        Box label = numbers == null ? null : text(pdf.active == null ? numbers.apply(index) : pdf.active.once(() -> numbers.apply(index))).measure(pdf,s,positive(gutter-gap));
         double baseline = Double.isNaN(body.baseline) ? s.size : body.baseline;
         return new Box(body.h,baseline,(c,x,y) -> {
             body.draw(c,x+gutter,y);
@@ -57,7 +57,7 @@ public final class PdfList extends Block<PdfList> {
     Box content(PdfWeave pdf, Styles.Style s, double w) {
         List<Box> result = new ArrayList<>();
         double height = 0;
-        for (Component value : items) {
+        for (Component value : pdf.items(items)) {
             Box box = item(pdf,s,w,value,result.size()+1);
             if (box == Box.HIDDEN) continue;
             height += box.h;
@@ -70,10 +70,8 @@ public final class PdfList extends Block<PdfList> {
         Styles.Style s = f.current;
         int index = 0;
         for (Component value : items) {
-            Box box = item(f.pdf,s,s.inner(f.width),value,index+1);
-            if (box == Box.HIDDEN) continue;
-            index++;
-            f.add(box.wrap(s,f.width));
+            int number = index+1;
+            if (f.place(w -> item(f.pdf,s,s.inner(w),value,number).wrap(s,w))) index++;
         }
     }
 }

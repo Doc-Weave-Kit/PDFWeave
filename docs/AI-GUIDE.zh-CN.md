@@ -4,10 +4,10 @@
 
 ## 生成报表
 
-1. 导入 `io.github.docweavekit.pdf.*` 和 `import static io.github.docweavekit.pdf.Blocks.*;`。公开类型包括 PdfWeave、Page、Component、Table、DataTable、DataColumn、Column、Tree、Connector、Padded 和 Blocks 内的嵌套类型。先核对 [AnnualReport.java](../src/test/java/io/github/docweavekit/pdf/AnnualReport.java) 的实际方法。
+1. 导入 `io.github.docweavekit.pdf.*` 和 `import static io.github.docweavekit.pdf.Blocks.*;`。公开类型包括 PdfWeave、Page、PageStyle、PageContext、Component、Table、DataTable、DataColumn、Column、Tree、Connector、Padded 和 Blocks 内的嵌套类型。先核对 [AnnualReport.java](../src/test/java/io/github/docweavekit/pdf/AnnualReport.java) 的实际方法。
 2. 用 try-with-resources 管理文档。在使用字体、样式和附件之前完成注册。HTTP 先设置响应头，再把响应流直接交给 PdfWeave。由容器负责关闭响应流。
 3. 将重复布局提取为返回 Component 的 Java 函数，使用普通参数传递数据。内容、页面尺寸和条件判断留在 Java，共享外观放进[ReportTheme.java](../src/test/java/io/github/docweavekit/pdf/ReportTheme.java)。
-4. 汇总页使用 `Page.auto(width)`，并排栏、图表、通栏表格作为同级块依次添加。封面独立使用固定页、cover 和 at。重复页眉页脚使用 header 和 footer 回调。
+4. 汇总页用 `Page.auto(width)`。用 `pdf.pageStyle(PageStyle.pageStyle().margin(24).gap(8).header(...).footer(...))` 共享设置。封面用 `Page.a4().fullBleed().cover(image(path), Fit.COVER)`。仅隐藏页眉页脚用 `noHeaderFooter()`。按物理页覆盖用 `onPage`，末页 `lastPage` 只在分节已留空间内替换。图表使用 `.size(w,h).contain()` 保持比例。 [PageControlReport.java](../src/test/java/io/github/docweavekit/pdf/PageControlReport.java)
 5. 数据库游标可通过 `Page.a4().add(table(...).rows(cursor, row -> cells(...)))` 消费。调用方管理游标生命周期，不要为统计页数先收集所有数据。stack 和分栏整体排版，flow 可以跨页，跨行组应能放入单页，下一行省略已占列。
 6. 目录用稳定的 anchor 和 jump。分页可变时避免硬编码页码。关闭时所有链接都要能解析。内嵌文件用 attachment，网页用 link。
 7. 对 WinAnsi 之外的文本注册有嵌入授权的字体，用类名明确选择多语言片段的字体。用真实文本检查缺字。SVG 默认通过 `svg(file)` 或 `svg(xml)` 绘制矢量路径。明确要求位图或滤镜效果需要时才用 `.rasterize(scale)`。重复图标复用同一对象。SVG 文字使用系统字体并转为轮廓。

@@ -171,13 +171,43 @@ Stacks and columns are atomic. Use `Page.add` or `flow` for paginated text and t
 | `Page.a4()` | Portrait 595.28 × 841.89 pt. Use `fixed` with reversed dimensions for landscape. |
 | `Page.fixed(double width, double height)` | Paginates the body. The page limit per axis is 14,400 pt. |
 | `Page.auto(double width)` | One page sized to its content, including margins, header and footer. Oversized content raises an error. |
-| `margin(double)`, `gap(double)` | Uniform margins default to 32 and vertical spacing to 8. Both accept zero. |
+| `margin(all)`, `margin(vertical, horizontal)`, `margin(top, right, bottom, left)` | Outer insets default to 32 pt. They apply to header, body and footer. Override one edge with `marginTop/Right/Bottom/Left`. |
+| `bodyPadding(...)` | Additional body insets, zero by default. Same forms and individual sides as margins. |
+| `gap(v)`, `headerGap(v)`, `footerGap(v)` | Body spacing defaults to 8 pt. Header and footer gaps independently follow gap until explicitly set. |
+| `noHeader()`, `noFooter()`, `noHeaderFooter()` | Release the disabled region and its spacing. |
+| `fullBleed()` | Hide both regions, zero margins, body padding and block gaps, and reset header and footer gaps. |
 | `add(Component...)` | Appends components in reading order. Repeated calls append more. |
 | `role(String classes)` | Sets the page role. Page background and inherited typography apply. Set geometry via page methods. |
 | `anchor(String name)` | Names the first physical page in this section. Names are case-sensitive and unique. The `@` prefix is reserved. |
-| `header(IntFunction<Component>)`, `footer(IntFunction<Component>)` | Evaluated per physical page with a one-based document page number. The returned component is measured and space is reserved. Omit either to hide it. |
-| `cover(Blocks.Picture)` | Scales an image uniformly to cover the media box. Excess is cropped at the center. It does not create body height. |
+| `header(IntFunction<Component>)`, `footer(IntFunction<Component>)` | Evaluated per physical page with a one-based document page number. The returned component is measured and space is reserved. Unset values inherit. Returning null or an empty fragment releases the area and gap. |
+| `cover(Blocks.Picture)` | Defaults to a centered crop across the full sheet. Override via the picture or `cover(picture, Fit)`. Backgrounds add no body height and preserve inherited headers and footers. |
 | `at(double x, double y, double width, Component)` | Draws over the body, relative to the physical page. Later overlays paint on top. Includes overlay extent in auto height but does not push body content down. |
+
+### Precedence and automatic pagination
+
+`PageStyle.pageStyle()` starts an immutable style. Retain the value returned by each change. Calling `pdf.pageStyle(style)` replaces the defaults for subsequent sections. Each `pdf.page(...)` is a section that may span several physical pages. Apply document defaults, then `Page.style(style)`, then direct page settings. Each layer applies ordinary fields first, followed by matching rules in declaration order. Later settings override only the fields or sides they set.
+
+- Margins, body insets, gaps and component `padding` take points or absolute lengths such as `"3mm"`. Use `header(n -> row(...).padding(4, 8))` for inner header spacing. Body padding leaves the header, footer, background and absolute overlays unchanged.
+- `firstPage`, `oddPages`, `evenPages` and `onPage(3, ...)` use document numbering. Use `firstSectionPage` for the first page of each section. A predicate such as `onPage(n -> n >= 3, p -> p.marginLeft(28))` selects a range. Rules cannot nest.
+- `headerContext`, `footerContext` and `onPageContext` receive a `PageContext`. Both `pageNumber()` and `sectionPageNumber()` start at 1. Covers count. Paper dimensions are `width()` and `height()`. Auto height is zero before layout.
+- Each physical page resolves its settings before measuring the body. A width change reflows remaining text and remeasures repeated headers and pending rowspan groups. Data streams advance once. Fixed columns and indivisible components must fit the destination.
+- `Page.lastPage(p -> p.noFooter())` only changes what is painted in the final page of this section. Space remains reserved. A replacement must fit the existing region. Margins, gaps and padding cannot change. The original callback runs for measurement and the replacement only runs on the last page. Use `onPage` with a known page number to reclaim space.
+
+```java
+import static io.github.docweavekit.pdf.Blocks.*;
+import static io.github.docweavekit.pdf.PageStyle.pageStyle;
+
+// Inside a report
+pdf.pageStyle(pageStyle().margin("12mm", "16mm").gap(8)
+    .header(n -> text("Operations").padding(4, 8))
+    .footer(n -> text("Page " + n).right().paddingTop(4))
+    .headerGap(12).footerGap(6)
+    .onPage(3, p -> p.noHeader().marginTop(18)));
+
+pdf.page(Page.a4().fullBleed().cover(image(coverFile).position(.5, .25), Fit.COVER));
+pdf.page(Page.a4().footer(n -> text("Summary").right())
+    .add(image(chartFile).size(320, 160).contain()));
+```
 
 ```java
 pdf.page(Page.fixed(612, 792).cover(image(Paths.get("cover.jpg")))
@@ -378,10 +408,15 @@ Register related faces with `-Bold`, `-Oblique` or `-BoldOblique` suffixes. A mi
 | `svg(Path)`, `svg(String xml)` | UTF-8 file or markup. Produces a reusable vector PDF form by default. |
 | `svg(Path, double scale)`, `svg(String xml, double scale)` | Explicit bitmap mode. Scale is pixels per SVG viewport unit. |
 | `Picture.rasterize()`, `Picture.rasterize(double scale)` | Converts this SVG builder once to a bitmap at 2× or the requested scale, preserving display dimensions and classes. Calling on a bitmap throws IllegalStateException. |
-| `Picture.width(double)` | Sets display width and preserves aspect ratio. |
-| `Picture.size(double width, double height)` | Sets an explicit aspect ratio. Both dimensions shrink together if wider than the available space. |
+| `Picture.width(w)`, `height(h)` | Specify one dimension and preserve proportions within the available width. |
+| `Picture.size(w,h)` | Set a frame, shrunk proportionally if too wide. Used alone it keeps the original stretch behavior. |
+| `contain()`, `cover()` | Show the whole image with possible whitespace, or fill the frame and crop excess. Both preserve proportions. |
+| `fitWidth()`, `fitHeight()` | Match the chosen dimension proportionally. Crop overflow or leave space along the other axis. |
+| `scaleDown()`, `fit(Fit.NONE)`, `fit(Fit.FILL)` | Shrink only to fit, keep intrinsic size, or stretch to the frame. |
+| `position(x,y)` | Align crop or whitespace with two fractions in [0,1]. Defaults to center. Use `(0,0)` for top left or `(.5,1)` for bottom center. |
+| `scale(factor)` | Positive multiplier. Without a frame, scale the intrinsic size or a single requested dimension within available width. Inside a frame, zoom after fitting and clip overflow. |
 
-A picture fills the available width by default. Reuse the same immutable image instance for repeated graphics. Decoded images are written as compressed RGB, so JPEG bytes are not passed through unchanged.
+Pictures default to filling the available width proportionally. Use `.size(240,120).contain()` for a whole chart or `.size(240,120).cover().position(.5,0)` to preserve the top edge. Every mode is available through `fit(Fit.…)`. A page cover always uses the whole sheet as its frame. An explicit argument such as `Page.cover(picture, Fit.FIT_WIDTH)` wins. Combining only `size` and `scale` starts with CONTAIN. Intrinsic dimensions use one point per bitmap pixel or SVG viewport unit. Rasterizing an SVG changes sampling resolution independently. Keep shared pictures unchanged or obtain separate views with `pdf.picture`. JPEG bytes are decoded and written as compressed RGB.
 
 ## SVG
 

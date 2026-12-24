@@ -52,6 +52,14 @@ public final class PdfWeave implements AutoCloseable {
         return shared.view();
     }
     int clipping;
+    Remeasure active;
+    Blocks.Block<?> render(Component component) {
+        return active == null || component instanceof Blocks.Block ? component.render() : active.once(component::render);
+    }
+    <T> Iterable<T> items(Iterable<T> items) {
+        return active == null ? items : () -> active.iterator(items);
+    }
+
     double atomicLimit = 14400;
     private long layoutStart, previousWork;
     private boolean layingOut;
@@ -253,6 +261,15 @@ public final class PdfWeave implements AutoCloseable {
                                 + " >> >>"));
     }
 
+    PageStyle defaults = PageStyle.pageStyle();
+
+    /** Set defaults for subsequent sections. Each section resolves its own overrides. */
+    public PdfWeave pageStyle(PageStyle value) {
+        check();
+        defaults = Objects.requireNonNull(value);
+        return this;
+    }
+
     public PdfWeave page(Page page) {
         check();
         try {
@@ -260,7 +277,6 @@ public final class PdfWeave implements AutoCloseable {
             layoutStart = System.nanoTime();
             previousWork = paintNanos + writeNanos;
             layingOut = true;
-            atomicLimit = (page.height == 0 ? 14400 : page.height) - 2*page.margin;
             try {
                 Flow f = new Flow(this, page);
                 f.render(page.body);

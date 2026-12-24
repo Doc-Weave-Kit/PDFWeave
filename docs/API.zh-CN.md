@@ -171,13 +171,43 @@ stack 和分栏整体排版。需要跨页的正文和表格放入 `Page.add` �
 | `Page.a4()` | 纵向 595.28 × 841.89 点。横向可调换宽高调用 fixed。 |
 | `Page.fixed(double width, double height)` | 固定宽高，正文自动分页。每个方向最大 14,400 点。 |
 | `Page.auto(double width)` | 按内容计算单页高度，包含页眉、页脚、页边距和浮层范围。超过限制时抛错。 |
-| `margin(double)`、`gap(double)` | 统一页边距默认 32，块间距默认 8，均可设为 0。 |
+| `margin(all)`、`margin(vertical, horizontal)`、`margin(top, right, bottom, left)` | 纸边距默认 32 pt，作用于页眉、正文和页脚。支持 `marginTop/Right/Bottom/Left` 单边覆盖。 |
+| `bodyPadding(...)` | 仅缩小正文区，默认为零。参数顺序及单边写法与 margin 相同。 |
+| `gap(v)`、`headerGap(v)`、`footerGap(v)` | 正文块间距默认 8 pt。页眉、页脚与正文的间距各自默认跟随 gap。显式设置后独立生效。 |
+| `noHeader()`、`noFooter()`、`noHeaderFooter()` | 取消对应区域并释放其高度和间距。 |
+| `fullBleed()` | 取消页眉页脚，清空页边距、正文内边距和块间距，重置页眉页脚间距。 |
 | `add(Component...)` | 按顺序追加正文组件，可以多次调用。 |
 | `role(String classes)` | 设置页面背景和继承的排版属性，页面几何由 Java 方法指定。 |
 | `anchor(String name)` | 指向分节的第一个物理页。名称唯一、区分大小写，保留 `@` 前缀。 |
-| `header(IntFunction<Component>)`、`footer(IntFunction<Component>)` | 为每一物理页调用一次，参数为从 1 开始的全局页码。自动测量和预留空间，省略即不显示。 |
-| `cover(Blocks.Picture)` | 图片等比缩放铺满，超出部分居中裁切。背景自身不增加正文高度。 |
+| `header(IntFunction<Component>)`、`footer(IntFunction<Component>)` | 为每一物理页调用一次，参数为从 1 开始的全局页码。未设置的属性沿用上层配置。返回 null 或空 fragment 会释放对应空间。 |
+| `cover(Blocks.Picture)` | 默认居中等比铺满整张纸。可用图片的 fit 或 `cover(picture, Fit)` 覆盖。背景不增加正文高度，也不自动取消页眉页脚。 |
 | `at(double x, double y, double width, Component)` | 坐标相对纸张左上角。按调用顺序叠加到正文上方，不挤开正文。 |
+
+### 配置优先级与自动分页
+
+`PageStyle.pageStyle()` 创建不可变配置，链式修改会返回新值。`pdf.pageStyle(style)` 替换后续分节的默认配置。每次 `pdf.page(...)` 创建一个分节，固定高度分节可能输出多个物理页。优先级由低到高为文档默认配置、`Page.style(style)`、页面直接设置。每层先应用普通属性，再按声明顺序应用命中的规则。同一属性后者覆盖前者，未设置的边沿用上层值。
+
+- 页边距、正文内边距、间距和组件 `padding` 接受点数或带单位的字符串，例如 `"3mm"`。用 `header(n -> row(...).padding(4, 8))` 设置页眉内部留白。正文内边距不影响页眉、页脚、背景和绝对定位的浮层。
+- `firstPage`、`oddPages`、`evenPages` 和 `onPage(3, ...)` 按全局页码匹配。`firstSectionPage` 匹配本分节第一页。`onPage(n -> n >= 3, p -> p.marginLeft(28))` 接收页码条件。规则不能嵌套。
+- `headerContext`、`footerContext` 和 `onPageContext` 提供 `PageContext`。全局 `pageNumber()` 与分节 `sectionPageNumber()` 均从 1 开始。`width()`、`height()` 是纸张尺寸，自动高度在排版前为 0。封面也计入页码。
+- 每页先解析规则，再测量正文。宽度改变时，剩余文字重新换行，表头与待排的跨行组重新测量。数据源按顺序读取一次，固定列和不可分割组件必须能放进目标页。
+- `Page.lastPage(p -> p.noFooter())` 只修改当前分节末页的显示，仍保留原来的空间。替换内容不能高于已预留的区域，不能修改页边距、间距或内边距。原回调先用于测量，替换回调只在末页执行。需要回收空间时，对已知页码使用 `onPage`。
+
+```java
+import static io.github.docweavekit.pdf.Blocks.*;
+import static io.github.docweavekit.pdf.PageStyle.pageStyle;
+
+// 在报表生成方法中调用
+pdf.pageStyle(pageStyle().margin("12mm", "16mm").gap(8)
+    .header(n -> text("Operations").padding(4, 8))
+    .footer(n -> text("Page " + n).right().paddingTop(4))
+    .headerGap(12).footerGap(6)
+    .onPage(3, p -> p.noHeader().marginTop(18)));
+
+pdf.page(Page.a4().fullBleed().cover(image(coverFile).position(.5, .25), Fit.COVER));
+pdf.page(Page.a4().footer(n -> text("Summary").right())
+    .add(image(chartFile).size(320, 160).contain()));
+```
 
 ```java
 pdf.page(Page.fixed(612, 792).cover(image(Paths.get("cover.jpg")))
@@ -379,10 +409,15 @@ pdf.page(Page.auto(520).add(rich().bold("Trend  ").span("月度趋势", "han")))
 | `svg(Path)`、`svg(String xml)` | UTF-8 文件或 SVG 源码。默认生成可复用的 PDF 矢量表单。 |
 | `svg(Path, double scale)`、`svg(String xml, double scale)` | 显式栅格化，倍率表示一个 SVG 视口单位对应的像素数。 |
 | `Picture.rasterize()`、`Picture.rasterize(double scale)` | 将当前 SVG 对象一次性改为位图，默认 2 倍。保留显示尺寸和样式。对位图再次调用会抛出 IllegalStateException。 |
-| `Picture.width(double)` | 设置显示宽度并保留原始比例。 |
-| `Picture.size(double width, double height)` | 指定宽高比例，超出可用宽度时一起缩小。 |
+| `Picture.width(w)`、`height(h)` | 指定一个维度，另一个按原比例计算，受可用宽度限制。 |
+| `Picture.size(w,h)` | 设置画框，超出可用宽度时画框等比缩小。单独使用保留原先的拉伸行为。 |
+| `contain()`、`cover()` | 等比完整显示，可能留白，或等比铺满并裁掉多余部分。 |
+| `fitWidth()`、`fitHeight()` | 按宽或高等比缩放，另一方向超出则裁剪，不足则留白。 |
+| `scaleDown()`、`fit(Fit.NONE)`、`fit(Fit.FILL)` | 仅缩小以完整显示、原始尺寸、拉伸至画框。 |
+| `position(x,y)` | 两个值均在 0 到 1 之间，控制裁剪和留白的位置。默认居中，`(0,0)` 靠左上，`(.5,1)` 靠底居中。 |
+| `scale(factor)` | 正数倍率。无画框时等比缩放原始尺寸或指定的单边尺寸，受可用宽度限制。画框内先适配再缩放，超出部分裁剪。 |
 
-默认占满可用宽度。重复图标应复用同一张不再修改的图片。解码后统一压缩 RGB 数据，JPEG 不保留原始压缩字节。
+普通图片默认等比占满可用宽度。建议用 `.size(240,120).contain()` 完整显示图表，用 `.size(240,120).cover().position(.5,0)` 保留图片顶部。所有模式均可通过 `fit(Fit.…)` 调用，封面也可使用 `Page.cover(picture, Fit.FIT_WIDTH)`。封面使用整张纸作为画框，显式传入的模式优先。只设置 `size` 和 `scale` 时先按 CONTAIN 适配。原始尺寸按位图每像素或 SVG 每视口单位 1 pt 计算。SVG 栅格化倍率只影响采样分辨率。复用图片时保持配置不变，或用 `pdf.picture` 获取独立视图。解码后统一压缩 RGB 数据，JPEG 不保留原始压缩字节。
 
 ## SVG
 

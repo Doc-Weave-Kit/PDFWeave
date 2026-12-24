@@ -78,7 +78,7 @@ public final class Blocks {
 
     public static Component pageBreak() { return new Break(); }
 
-    private static final class Break extends Block<Break> {
+    static final class Break extends Block<Break> {
         Break() { super("pageBreak"); }
         Box content(PdfWeave pdf, Style s, double width) {
             throw new IllegalArgumentException("Cannot break an atomic container");
@@ -91,8 +91,8 @@ public final class Blocks {
         private final double gap;
         // Horizontal layout needs a visibility decision before distributing widths.
         // Use one iterator, including when a provider cannot be replayed.
-        Sequence horizontal() {
-            Iterator<Component> iterator = items.iterator();
+        Sequence horizontal(PdfWeave pdf) {
+            Iterator<Component> iterator = pdf.items(items).iterator();
             if (!iterator.hasNext()) return null;
             Sequence view = new Sequence(() -> iterator,gap);
             view.inline = inline;
@@ -115,9 +115,9 @@ public final class Blocks {
             double height = 0;
             double spacing = gap < 0 ? s.containerGap : gap;
             s.containerGap = spacing;
-            for (Component item : items) {
+            for (Component item : pdf.items(items)) {
                 pdf.out.checkpoint();
-                Box box = item.render().measure(pdf,s,width);
+                Box box = pdf.render(item).measure(pdf,s,width);
                 if (box == Box.HIDDEN) continue;
                 height += box.h + (result.isEmpty() ? 0 : spacing);
                 checkHeight(pdf,height);
@@ -131,7 +131,7 @@ public final class Blocks {
                 f.render(items);
                 return;
             }
-            Flow child = new Flow(f, s, gap < 0 ? f.gap : gap);
+            Flow child = new Flow(f, s, gap, keep);
             child.render(items);
             child.finish();
         }
@@ -315,7 +315,7 @@ public final class Blocks {
         abstract Box content(PdfWeave pdf, Style style, double width);
 
         void flow(Flow flow) {
-            flow.add(measure(flow.pdf, flow.root, flow.width));
+            flow.atomic(this);
         }
     }
 
@@ -673,25 +673,71 @@ public final class Blocks {
         return svg(path).rasterize(scale);
     }
 
+    /** How intrinsic image dimensions map into a frame. */
+    public enum Fit { CONTAIN, COVER, FIT_WIDTH, FIT_HEIGHT, SCALE_DOWN, NONE, FILL }
+
     public static final class Picture extends Visual<Picture> {
         BufferedImage image;
         Svg svg;
         final double aspectRatio;
-        double width, height;
+        final double sourceWidth;
+        double width, height, zoom = 1, anchorX = .5, anchorY = .5;
+        Fit fit;
+        boolean scaled;
 
         Picture(BufferedImage image) {
             super("image");
             this.image = image;
+            sourceWidth = image.getWidth();
             aspectRatio = (double) image.getHeight() / image.getWidth();
         }
 
         Picture(Svg svg) {
             super("image");
             this.svg = svg;
+            sourceWidth = svg.width;
             aspectRatio = svg.height / svg.width;
         }
 
-        Picture view() { return svg == null ? new Picture(image) : new Picture(svg); }
+        private Picture(Picture resource) {
+            super("image");
+            svg = resource.svg;
+            image = resource.image;
+            aspectRatio = resource.aspectRatio;
+            sourceWidth = resource.sourceWidth;
+        }
+
+        Picture view() { return new Picture(this); }
+
+        public Picture fit(Fit value) { fit = Objects.requireNonNull(value); return this; }
+        public Picture fitWidth() { return fit(Fit.FIT_WIDTH); }
+        public Picture fitHeight() { return fit(Fit.FIT_HEIGHT); }
+        public Picture cover() { return fit(Fit.COVER); }
+        public Picture contain() { return fit(Fit.CONTAIN); }
+        public Picture scaleDown() { return fit(Fit.SCALE_DOWN); }
+
+        /** Uniform zoom. With no explicit dimensions this scales the intrinsic size. */
+        public Picture scale(double factor) {
+            zoom = positive(factor);
+            scaled = true;
+            return this;
+        }
+
+        /** Align the image in its frame. (0,0) is top left, (.5,.5) is center. */
+        public Picture position(double x, double y) {
+            if (nonnegative(x)>1 || nonnegative(y)>1)
+                throw new IllegalArgumentException("Image position must be in [0,1]");
+            anchorX = x;
+            anchorY = y;
+            return this;
+        }
+
+        public Picture height(String value) { return height(points(value)); }
+        public Picture height(double h) {
+            height = positive(h);
+            width = 0;
+            return this;
+        }
 
         /** Rasterize the SVG once, keeping display size, classes and positioning. */
         public Picture rasterize(double scale) {
@@ -703,6 +749,17 @@ public final class Blocks {
 
         public Picture rasterize() {
             return rasterize(2);
+        }
+
+        double preferred(double available) {
+            if (width > 0) return width;
+            if (height > 0) return height / aspectRatio;
+            if (scaled || fit == Fit.NONE || fit == Fit.SCALE_DOWN) return sourceWidth;
+            return available;
+        }
+
+        double naturalWidth(double fallback) {
+            return preferred(fallback) * (width>0 && height>0 ? 1 : zoom);
         }
 
         double ratio() {

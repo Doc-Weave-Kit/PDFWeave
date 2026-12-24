@@ -237,20 +237,25 @@ public final class Table extends Block<Table> {
 
     // Each section has a separate iterator so a rowspan cannot consume a summary row.
     private final class Sections {
-        final Rows data = new Rows(source());
+        final Rows data;
         final Rows summary = new Rows(footers.iterator(),"footer");
-        final boolean hasData = data.hasNext();
-        boolean placeholder = !hasData && empty != null;
+        final boolean hasData;
+        boolean placeholder;
+        Sections(PdfWeave pdf) {
+            data = new Rows(pdf.items(Table.this::source).iterator());
+            hasData = data.hasNext();
+            placeholder = !hasData && empty != null;
+        }
         boolean hasNext() {
             return placeholder || data.hasNext() || (hasData && summary.hasNext());
         }
-        Box next(PdfWeave pdf,Style s,double[] x) {
+        Rows next(int columns) {
             if (placeholder) {
                 placeholder = false;
-                Cell[] message = {cell(empty).colspan(x.length-1)};
-                return group(pdf,s,x,new Rows(Collections.singletonList(message).iterator(),"empty"),false);
+                Cell[] message = {cell(empty).colspan(columns)};
+                return new Rows(Collections.singletonList(message).iterator(),"empty");
             }
-            return group(pdf,s,x,data.hasNext() ? data : summary,false);
+            return data.hasNext() ? data : summary;
         }
     }
 
@@ -284,10 +289,10 @@ public final class Table extends Block<Table> {
         List<Box> all = new ArrayList<>();
         double[] x = gridOffsets(w);
         all.add(head(pdf, s, x));
-        Sections it = new Sections();
+        Sections it = new Sections(pdf);
         double height = all.get(0).h;
         while (it.hasNext()) {
-            Box group = it.next(pdf,s,x);
+            Box group = group(pdf,s,x,it.next(x.length-1),false);
             height += group.h;
             if (pdf.clipping==0 && s.height(height) > pdf.atomicLimit + .001)
                 throw rowError(pdf,it.data,"atomic table requires at least " + PdfOutput.n(s.height(height))
@@ -297,41 +302,95 @@ public final class Table extends Block<Table> {
         return Box.stack(all, 0);
     }
 
+    // Replay just the pending rowspan group if the next page has a different grid.
+    private Function<double[],Box> movable(Flow f, Style s, Rows rows) {
+        if (!f.variable) return x -> group(f.pdf,s,x,rows,false);
+        long before = rows.number;
+        Remeasure inputs = new Remeasure();
+        return x -> inputs.measure(f.pdf,() -> {
+            Rows cursor = new Rows(inputs.iterator(() -> rows),rows.section);
+            cursor.number = before;
+            return group(f.pdf,s,x,cursor,false);
+        });
+    }
+
+    private final class Part {
+        final Style style;
+        final double available, w;
+        final boolean movable;
+        final double[] x;
+        final List<Box> boxes = new ArrayList<>();
+        final List<Function<double[],Box>> layouts = new ArrayList<>();
+        double h;
+
+        Part(Style s, double available, boolean movable) {
+            this.movable = movable;
+            this.style = s;
+            this.available = available;
+            w = outer(s,available);
+            s.constrain(w);
+            x = gridOffsets(s.inner(w));
+        }
+
+        void add(Box b, Function<double[],Box> layout) {
+            boxes.add(b);
+            if (movable) layouts.add(layout);
+            h += b.h;
+        }
+
+        Box box() {
+            Box b = Box.stack(boxes,0).wrap(style,w).shift(center ? (available-w)/2 : 0,0);
+            if (movable) b.resize = width -> {
+                Part resized = new Part(style,style.constrain(width),false);
+                for (Function<double[],Box> layout : layouts) resized.add(layout.apply(resized.x),layout);
+                return resized.box();
+            };
+            return b;
+        }
+    }
+
     @Override
     void flow(Flow f) {
         Style s = f.current;
-        double w = outer(s, f.width), dx = center ? (f.width - w) / 2 : 0;
-        s.constrain(w);
-        double[] x = gridOffsets(s.inner(w));
-        Box header = head(f.pdf, s, x);
-        Sections it = new Sections();
-        List<Box> part = new ArrayList<>();
-        part.add(header);
-        double h = header.h;
+        boolean movable = f.variable && (keep || f.movable);
+        Part part = new Part(s,f.width,movable);
+        Remeasure inputs = f.variable ? new Remeasure() : null;
+        Function<double[],Box> title = x -> inputs == null ? head(f.pdf,s,x) :
+                inputs.measure(f.pdf,() -> head(f.pdf,s,x));
+        Box header = title.apply(part.x);
+        part.add(header,title);
+        Sections it = new Sections(f.pdf);
         boolean hasRow = false;
         while (it.hasNext()) {
             long firstRow = it.data.number+it.summary.number+1;
-            Box b = it.next(f.pdf,s,x);
-            if (s.height(h + b.h) > f.remaining() + .001) {
-                if (hasRow) {
-                    f.add(Box.stack(part, 0).wrap(s, w).shift(dx, 0));
-                    part = new ArrayList<>();
-                    h = 0;
-                    if (repeat) {
-                        part.add(header);
-                        h = header.h;
-                    }
+            Function<double[],Box> layout = movable(f,s,it.next(part.x.length-1));
+            Box b = layout.apply(part.x);
+            if (s.height(part.h+b.h) > f.remaining()+.001) {
+                if (hasRow) f.add(part.box());
+                boolean show = !hasRow || repeat;
+                double reserved = show ? header.h : 0;
+                String detail = ", row " + firstRow + ", header " + PdfOutput.n(reserved) + " pt";
+                f.next(s.height(reserved+b.h),detail);
+                double oldWidth = part.w;
+                part = new Part(s,f.width,movable);
+                if (oldWidth != part.w) {
+                    if (show) header = title.apply(part.x);
+                    b = layout.apply(part.x);
                 }
-                String detail = ", row " + firstRow + ", header " + PdfOutput.n(h) + " pt";
-                double required = s.height(h + b.h);
-                f.next(required, detail);
-                if (required > f.remaining() + .001) throw f.exceeds(required, detail);
+                if (show) part.add(header,title);
+                double required = s.height(part.h+b.h);
+                if (required > f.remaining()+.001) throw f.exceeds(required,detail);
             }
-            part.add(b);
-            h += b.h;
+            part.add(b,layout);
             hasRow = true;
         }
-        f.add(Box.stack(part, 0).wrap(s, w).shift(dx, 0));
+        if (!hasRow && s.height(part.h) > f.remaining()+.001) {
+            f.next(s.height(part.h),", header");
+            double oldWidth = part.w;
+            part = new Part(s,f.width,movable);
+            part.add(oldWidth == part.w ? header : title.apply(part.x),title);
+        }
+        f.add(part.box());
     }
 
     private static final class Slot {
@@ -393,8 +452,7 @@ public final class Table extends Block<Table> {
                 st.label = label()+" "+it.section+" row "+it.number+" col "+col;
                 st.constrain(width);
                 Box content =
-                        cell.value
-                                .render()
+                        pdf.render(cell.value)
                                 .measure(pdf, st, st.inner(width))
                                 .shift(cell.dx, cell.dy);
                 if (cell.rows == 1 && st.fixedHeight==0 && st.maxHeight==0

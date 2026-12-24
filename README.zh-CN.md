@@ -6,6 +6,28 @@
 
 [![报表第二页，双栏汇总与月度趋势](examples/overview.png)](examples/output/annual-report.pdf)
 
+## 全局页面设置与图片裁剪
+
+通过 `pdf.pageStyle(...)` 一次设置后续各页的默认值。`Page` 可单独覆盖某一项。`onPage(3, ...)` 匹配文档的第 3 个物理页，自动分页也计入。
+
+```java
+import static io.github.docweavekit.pdf.Blocks.*;
+import static io.github.docweavekit.pdf.PageStyle.pageStyle;
+
+// 在报表生成方法中调用
+pdf.pageStyle(pageStyle().margin("12mm", "16mm").gap(8)
+    .header(n -> text("Operations").padding(4, 8))
+    .footer(n -> text("Page " + n).right().paddingTop(4))
+    .headerGap(12).footerGap(6)
+    .onPage(3, p -> p.noHeader().marginTop(18)));
+
+pdf.page(Page.a4().fullBleed().cover(image(coverFile).position(.5, .25), Fit.COVER));
+pdf.page(Page.a4().footer(n -> text("Summary").right())
+    .add(image(chartFile).size(320, 160).contain()));
+```
+
+用 `noHeaderFooter()` 保留页边距并取消页眉页脚及对应间距。`fullBleed()` 还会清空页边距、正文内边距和块间距。图片与封面都可使用 `fitWidth()`、`fitHeight()`、`contain()` 或 `cover()` 等比适配。完整示例见 [PageControlReport.java](src/test/java/io/github/docweavekit/pdf/PageControlReport.java)。
+
 ## 横向布局与排版诊断
 
 ```java

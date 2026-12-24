@@ -5,8 +5,11 @@ import io.github.docweavekit.pdf.Styles.Style;
 
 /** Paint a committed page without advancing any body iterator. */
 final class PageRenderer {
-    static void emit(PdfWeave pdf,Page page,Style root,List<Box> boxes,Box header,Box footer,
-                     double top,double bottom,double used,boolean first,String reason) {
+    static void emit(PdfWeave pdf,Page page,Style root,List<Box> boxes,PageFrame frame,
+                     double used,boolean first,String reason) {
+        if (page.last != null && reason.equals("end")) frame.finish(pdf,root,page.last);
+        double[] margin = frame.options.margin;
+        double top = frame.top, bottom = frame.bottom;
         double h = page.height == 0 ? top + used + bottom : page.height;
         List<Box> layers = new ArrayList<>();
         for (Page.Overlay layer : page.overlays) {
@@ -25,12 +28,12 @@ final class PageRenderer {
         if (pdf.trace!=null) pdf.trace.page(pdf.pageCount()+1,page.width,h,reason);
         c.fill(root.bg, 0, 0, page.width, h);
         if (page.cover != null) {
-            double iw = Math.max(page.width, h / page.cover.ratio()), ih = iw * page.cover.ratio();
-            page.cover.paint(c, (page.width - iw) / 2, (h - ih) / 2, iw, ih);
+            Blocks.Fit fit = page.coverFit == null ? page.cover.fit : page.coverFit;
+            PictureLayout.draw(c,page.cover,fit == null ? Blocks.Fit.COVER : fit,0,0,page.width,h,page.cover.zoom);
         }
-        if (header != null) header.draw(c, page.margin, page.margin);
-        Box.stack(boxes, page.gap).draw(c, page.margin, top);
-        if (footer != null) footer.draw(c, page.margin, h - page.margin - footer.h);
+        if (frame.header != null) frame.header.draw(c,margin[3],margin[0]);
+        Box.stack(boxes,frame.options.gap).draw(c,frame.left,top);
+        if (frame.footer != null) frame.footer.draw(c,margin[3],h-margin[2]-frame.footer.h);
         for (int i = 0; i < layers.size(); i++) {
             Page.Overlay layer = page.overlays.get(i);
             layers.get(i).draw(c, layer.x, layer.y);

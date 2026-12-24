@@ -11,7 +11,7 @@ final class ContainerLayout {
         List<Box> boxes = new ArrayList<>();
         double h = 0;
         for (Component child : group.children) {
-            Box b = child.render().measure(pdf,style,width);
+            Box b = pdf.render(child).measure(pdf,style,width);
             if (b==Box.HIDDEN) continue;
             h += b.h + (boxes.isEmpty() ? 0 : group.gap);
             group.checkHeight(pdf,h);
@@ -28,9 +28,9 @@ final class ContainerLayout {
         double[] floor = new double[g.children.length];
         boolean row = g.element.equals("row");
         for (int i=0;i<g.children.length;i++) {
-            Block<?> block = g.children[i].render();
+            Block<?> block = pdf.render(g.children[i]);
             if (block instanceof Sequence) {
-                block=((Sequence)block).horizontal();
+                block=((Sequence)block).horizontal(pdf);
                 if (block==null) continue;
             }
             int k = children.size();
@@ -49,8 +49,9 @@ final class ContainerLayout {
                 }
                 minimum+=floor[k];
                 preferred+=widths[k];
-            } else if (natural && block instanceof Picture && ((Picture)block).width>0) {
-                widths[k]=((Picture)block).width;
+            } else if (natural && block instanceof Picture && ((Picture)block).preferred(0)>0) {
+                Picture image = (Picture)block;
+                widths[k] = image.naturalWidth(0);
             } else if (natural && block instanceof CanvasBlock && ((CanvasBlock)block).requestedWidth>0) {
                 widths[k]=((CanvasBlock)block).requestedWidth;
             } else if (block.basis==null || block.basis.unit==Column.Unit.AUTO) {

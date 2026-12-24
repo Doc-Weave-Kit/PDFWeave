@@ -108,7 +108,7 @@ final class TreeLayout {
 
     // Freeze group lambdas once. A node's intrinsic pass must not call a data provider twice.
     private Block<?> prepare(Component component) {
-        Block<?> block = component.render();
+        Block<?> block = pdf.render(component);
         if (!(block instanceof Group)) return block;
         Group g = (Group) block;
         Component[] children = new Component[g.children.length];
@@ -131,7 +131,7 @@ final class TreeLayout {
         if (block instanceof Text) range = ((Text) block).intrinsic(pdf, s);
         else if (block instanceof Picture) {
             Picture p = (Picture) block;
-            double w = p.width > 0 ? p.width : p.svg != null ? p.svg.width : p.image.getWidth();
+            double w = p.naturalWidth(p.sourceWidth);
             range = new double[] {1, w};
         } else if (block instanceof Group) {
             Group g = (Group) block;

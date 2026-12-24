@@ -6,6 +6,28 @@ Create PDF 1.7 reports from Java components, with a Java 8 API target and **no t
 
 [![Page two of the example, showing two metrics and the monthly trend](examples/overview.png)](examples/output/annual-report.pdf)
 
+## Page defaults and image fitting
+
+Set defaults once for subsequent pages with `pdf.pageStyle(...)`. Override individual settings on a `Page`. The rule `onPage(3, ...)` matches the third physical page, including automatic continuations.
+
+```java
+import static io.github.docweavekit.pdf.Blocks.*;
+import static io.github.docweavekit.pdf.PageStyle.pageStyle;
+
+// Inside a report
+pdf.pageStyle(pageStyle().margin("12mm", "16mm").gap(8)
+    .header(n -> text("Operations").padding(4, 8))
+    .footer(n -> text("Page " + n).right().paddingTop(4))
+    .headerGap(12).footerGap(6)
+    .onPage(3, p -> p.noHeader().marginTop(18)));
+
+pdf.page(Page.a4().fullBleed().cover(image(coverFile).position(.5, .25), Fit.COVER));
+pdf.page(Page.a4().footer(n -> text("Summary").right())
+    .add(image(chartFile).size(320, 160).contain()));
+```
+
+Use `noHeaderFooter()` to remove both areas and their gaps. Use `fullBleed()` to also zero margins, body padding and block spacing. Both pictures and covers accept `fitWidth()`, `fitHeight()`, `contain()` and `cover()` to preserve proportions. See [PageControlReport.java](src/test/java/io/github/docweavekit/pdf/PageControlReport.java).
+
 ## Rows and report diagnostics
 
 ```java
