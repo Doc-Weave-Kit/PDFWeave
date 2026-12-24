@@ -24,7 +24,7 @@ final class LineBreaker {
             if (a==null) return i;
             if (i>from) {
                 Letter previous = items.get(i-1);
-                if (boundary(previous.cp(),a.cp())) last=i;
+                if (a.breakBefore || boundary(previous.cp(),a.cp())) last=i;
                 w+=previous.style.letter;
             }
             w+=a.advance;

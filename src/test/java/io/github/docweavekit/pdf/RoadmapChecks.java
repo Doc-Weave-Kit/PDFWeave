@@ -168,6 +168,10 @@ final class RoadmapChecks {
                 pdf.page(page(90,sample,code("广州").style(PdfStyle.style().font("Courier","Han"))));
             }
         }
+        String optional=pages(page(90,rich().add("aa\u200b").add("bbbb").fixedWidth(27))).get(0);
+        check(optional.contains("<"+encoded("bbbb")+">"),"explicit break across spans");
+        String continuous=pages(page(90,text("aa\u200bbbb").fixedWidth(100))).get(0);
+        check(continuous.contains("<"+encoded("aabbb")+">"),"invisible break opportunity");
         // next
     }
 }

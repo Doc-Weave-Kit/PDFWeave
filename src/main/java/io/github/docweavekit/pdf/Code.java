@@ -57,6 +57,7 @@ public final class Code extends Block<Code> {
     }
     @Override void flow(Flow f) {
         Flow body=new Flow(f,f.current,0,keep,PageDecoration.CLONE);
+        body.preferWhole=avoid;
         new Scan(f.pdf,f.current).layout(body,0);
         body.finish();
     }

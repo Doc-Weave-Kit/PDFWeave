@@ -94,6 +94,7 @@ public final class Card extends Block<Card> {
     }
     @Override void flow(Flow flow) {
         Flow body=new Flow(flow,flow.current,gap,keep,decoration);
+        body.preferWhole=avoid;
         body.bands(templates());
         body.render(Arrays.asList(children));
         body.finish();

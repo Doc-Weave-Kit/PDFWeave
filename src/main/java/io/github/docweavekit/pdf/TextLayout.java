@@ -39,7 +39,12 @@ final class TextLayout {
         final Style style;
         final String action;
         final double advance;
+        final boolean breakBefore;
         Letter(Fonts.Glyph glyph, Style style, String action) {
+            this(glyph,style,action,false);
+        }
+        Letter(Fonts.Glyph glyph,Style style,String action,boolean breakBefore) {
+            this.breakBefore=breakBefore;
             this.glyph = glyph;
             this.style = style;
             this.action = action;
@@ -77,6 +82,7 @@ final class TextLayout {
                 if ((i & 255)<2) pdf.out.checkpoint();
                 int cp = value.codePointAt(i);
                 i += Character.charCount(cp);
+                if (cp==0x200b) continue;
                 if (cp == '\n') {
                     widest = Math.max(widest,line);
                     if (!paragraph.wrap) minimum = Math.max(minimum,line);
@@ -97,6 +103,7 @@ final class TextLayout {
     private void layout(double width) {
         Style paragraph = base;
         List<Letter> letters = new ArrayList<>();
+        boolean opportunity=false;
         for (int i=0; i<text.runs.size(); i++) {
             if (text.paragraphs != null && text.paragraphs.containsKey(i)) {
                 if (i>0) {
@@ -105,6 +112,7 @@ final class TextLayout {
                     letters = new ArrayList<>();
                 }
                 paragraph = text.paragraphStyle(pdf,base,i);
+                opportunity=false;
             }
             Run run = text.runs.get(i);
             Style style = runStyle(run,paragraph);
@@ -114,7 +122,9 @@ final class TextLayout {
                 if ((pos & 255)<2) pdf.out.checkpoint();
                 int cp = value.codePointAt(pos);
                 pos += Character.charCount(cp);
-                letters.add(cp=='\n' ? null : new Letter(face.glyph(cp,pdf.out),style,run.action));
+                if (cp==0x200b) { opportunity=true; continue; }
+                letters.add(cp=='\n' ? null : new Letter(face.glyph(cp,pdf.out),style,run.action,opportunity));
+                opportunity=false;
             }
         }
         if (responsive || boxes.size()<limit) save(letters,paragraph,width,false);
