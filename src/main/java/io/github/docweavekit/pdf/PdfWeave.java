@@ -10,6 +10,7 @@ import java.util.*;
 
 /** One document per instance. Closing writes resources, destinations and the xref. */
 public final class PdfWeave implements AutoCloseable {
+    final Navigation navigation=new Navigation(this);
     final PdfOutput out;
     final Styles styles = new Styles();
     final Fonts fonts;
@@ -335,6 +336,7 @@ public final class PdfWeave implements AutoCloseable {
                                 + c.annots
                                 + "] >>");
         pages.add(page);
+        navigation.commit(page);
         writeNanos += System.nanoTime()-start;
         if (progress != null && (pages.size() == 1 || System.nanoTime()-last >= 100000000L)) {
             last = System.nanoTime();
@@ -345,7 +347,7 @@ public final class PdfWeave implements AutoCloseable {
         if (name != null) addAnchor(name, page);
     }
 
-    private void addAnchor(String key, int page) {
+    void addAnchor(String key, int page) {
         if (key.isEmpty() || anchors.putIfAbsent(key, page) != null)
             throw new IllegalArgumentException("Invalid or duplicate destination " + key);
     }
@@ -382,12 +384,14 @@ public final class PdfWeave implements AutoCloseable {
         if (!anchors.isEmpty()) {
             names.append("/Dests << /Names [");
             anchors.forEach(
-                    (k, v) -> names.append(str(k)).append(" [").append(ref(v)).append(" /Fit] "));
+                    (k,v)->names.append(str(k)).append(" [").append(ref(v)).append(navigation.positions.containsKey(k)
+                            ? " /FitH "+n(navigation.positions.get(k))+"] " : " /Fit] "));
             names.append("] >> ");
         }
+        String outline=navigation.finish();
         int root =
                 out.object(
-                        "<< /Type /Catalog /Pages " + ref(tree) + " /Names << " + names + ">> >>");
+                        "<< /Type /Catalog /Pages " + ref(tree) + outline+" /Names << " + names + ">> >>");
         StringBuilder fields = new StringBuilder();
         info.forEach((k, v) -> fields.append('/').append(k).append(' ').append(str(v)).append(' '));
         out.finish(root, out.object("<< " + fields + ">>"));

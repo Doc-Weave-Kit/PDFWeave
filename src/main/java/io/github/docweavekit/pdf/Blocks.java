@@ -485,6 +485,16 @@ public final class Blocks {
         }
     }
 
+    public static Heading heading(int level,String anchor,String title) {
+        return new Heading(level,anchor,title,true);
+    }
+    public static Heading bookmark(int level,String anchor,String title) {
+        return new Heading(level,anchor,title,false);
+    }
+    public static TableOfContents toc(Heading... plan) { return new TableOfContents(plan); }
+    public static PageReference pageRef(String anchor) { return new PageReference(Objects.requireNonNull(anchor)); }
+    public static PageReference totalPages() { return new PageReference(null); }
+
     public static Code code(String source) { return new Code(source); }
     public static Card card(Component... children) { return new Card(children); }
 

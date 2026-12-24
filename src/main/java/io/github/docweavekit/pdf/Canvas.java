@@ -242,6 +242,11 @@ final class Canvas {
                         + (spaced ? ">] TJ ET\n" : "> Tj ET\n"));
     }
 
+    double destinationY(double x,double y) {
+        Point2D p=new Point2D.Double(translateX+scale*x,translateY+scale*y);
+        if (rotation!=null) p=rotation.transform(p,null);
+        return Math.max(0,Math.min(height,height-p.getY()));
+    }
     void link(String action, double x, double y, double w, double h) {
         x = translateX + x * scale;
         y = translateY + y * scale;

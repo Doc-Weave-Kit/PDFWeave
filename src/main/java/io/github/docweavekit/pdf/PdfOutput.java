@@ -117,12 +117,14 @@ final class PdfOutput {
         return b.toByteArray();
     }
 
-    int stream(String dict, byte[] data, boolean deflate) {
+    int stream(String dict,byte[] data,boolean deflate) {
+        return stream(reserve(),dict,data,deflate);
+    }
+    int stream(int id,String dict,byte[] data,boolean deflate) {
         if (deflate) {
             data = compress(data);
             dict += " /Filter /FlateDecode";
         }
-        int id = reserve();
         begin(id);
         raw("<< " + dict + " /Length " + data.length + " >>\nstream\n");
         raw(data);

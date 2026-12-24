@@ -132,6 +132,18 @@ final class RoadmapChecks {
                     card(code("$ echo 'ready'\nready").language(Language.SHELL).theme(CodeTheme.GITHUB_DARK).padding(10))
                             .window(Card.Window.TERMINAL).title("Shell").radius(9)));
         }
+        Heading intro=heading(1,"intro","Overview"), detail=heading(2,"detail","Details");
+        Path nav=Paths.get("target/navigation.pdf");
+        try (PdfWeave pdf=PdfWeave.open(nav)) {
+            pdf.page(Page.fixed(300,180).margin(12).add(toc(intro,detail),text("Pages"),totalPages()));
+            pdf.page(page(65,intro,space(30),detail,space(24)));
+            pdf.page(page(100,toc().depth(1)));
+        }
+        String catalog=validate(Files.readAllBytes(nav));
+        check(catalog.contains("/Type /Outlines") && catalog.contains("/FitH ") &&
+                catalog.contains("(3) Tj") && catalog.contains("(4) Tj"),"late forms and outlines");
+        try { pages(page(90,intro,intro)); throw new AssertionError(); }
+        catch (IllegalArgumentException expected) { check(expected.getMessage().contains("Duplicate"),"duplicate heading"); }
         // next
     }
 }
