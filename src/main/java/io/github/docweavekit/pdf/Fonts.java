@@ -152,6 +152,7 @@ final class Fonts {
     static final class Face implements GlyphSource {
         final String name;
         final Font font;
+        final LineMetrics metrics;
         final byte[] ttf;
         final Map<Integer, Glyph> used = new HashMap<>();
         final List<Subset> parts = new ArrayList<>();
@@ -159,6 +160,7 @@ final class Fonts {
         Face(String name, Font font, byte[] ttf) {
             this.name = name;
             this.font = font;
+            metrics=font==null ? null : font.getLineMetrics("Hg",FRC);
             this.ttf = ttf;
         }
 
@@ -187,7 +189,7 @@ final class Fonts {
             int width, code, gid = 0;
             if (font == null) {
                 if (!encoder.canEncode(s))
-                    throw new IllegalArgumentException("Register a font for " + s);
+                    throw new IllegalArgumentException("Register a font for U+"+Integer.toHexString(cp)+" " + s);
                 code = s.getBytes(WIN)[0] & 255;
                 if (code < 32 || code == 127)
                     throw new IllegalArgumentException("Unsupported control character");
@@ -207,7 +209,7 @@ final class Fonts {
             Subset part = parts.get(parts.size() - 1);
             g =
                     new Glyph(
-                            part.id,
+                            metrics,part.id,
                             symbolSet==0 ? cp : Wingdings.unicode(symbolSet,cp),
                             code == 0 ? part.glyphs.size() + 1 : code,
                             gid,
@@ -223,7 +225,9 @@ final class Fonts {
         final int id, cp, width, gid;
         final String encoded;
 
-        Glyph(int id, int cp, int code, int gid, int width, boolean wide) {
+        final LineMetrics metrics;
+        Glyph(LineMetrics metrics,int id, int cp, int code, int gid, int width, boolean wide) {
+            this.metrics=metrics;
             this.id = id;
             this.cp = cp;
             this.width = width;

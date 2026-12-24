@@ -43,6 +43,7 @@ final class TextPainter {
 
     private static void paint(Canvas c,double x,double y,double height,double baseline,
                               List<Letter> row,double[] extra) {
+        DecorationLine under=null,through=null;
         for (int i=0;i<row.size();) {
             Letter first=row.get(i);
             int font=first.glyph.id;
@@ -65,8 +66,14 @@ final class TextPainter {
             c.fill(s.bg,left,top,w,height);
             c.text(font,codes.toString(),left,base,s,spaced);
             if (first.action!=null) c.link(first.action,left,top,w,height);
-            if (s.underline || first.action!=null) c.line(s.color,.55,left,base+1.5,left+w,base+1.5);
-            if (s.strike) c.line(s.color,.55,left,base-s.size*.3,left+w,base-s.size*.3);
+            if (s.underline || first.action!=null && !s.underlineSet) {
+                if (under==null) under=new DecorationLine();
+                under.add(c,s.under,false,s,first.glyph.metrics,left,w,base);
+            } else if (under!=null) under.finish(c);
+            if (s.strike) {
+                if (through==null) through=new DecorationLine();
+                through.add(c,s.through,true,s,first.glyph.metrics,left,w,base);
+            } else if (through!=null) through.finish(c);
             if (c.pdf.trace!=null || c.pdf.marks.contains(PdfWeave.Debug.FONT)
                     || c.pdf.marks.contains(PdfWeave.Debug.WEIGHT) || c.pdf.marks.contains(PdfWeave.Debug.FONT_SIZE)) {
                 c.enter(s,left,top,w,height,height,null);
@@ -74,5 +81,7 @@ final class TextPainter {
             }
             x+=w;
         }
+        if (under!=null) under.finish(c);
+        if (through!=null) through.finish(c);
     }
 }

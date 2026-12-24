@@ -74,6 +74,25 @@ final class RoadmapChecks {
                 shadows.contains("/Subtype /Image"),"mask resources");
         reject(()->Shadow.of(s->s.opacity(1.1)));
         reject(()->Shadow.of(s->s.blur(Double.NaN)));
+        try (PdfWeave pdf=PdfWeave.open(Paths.get("target/decorations.pdf"))) {
+            Page samples=Page.auto(340).margin(24).gap(10);
+            for (TextDecoration.Pattern pat:TextDecoration.Pattern.values())
+                samples.add(rich().add(pat.name()+"  ").add("Example").superscript("2").subscript("3")
+                        .underline(u->u.pattern(pat).color("#1459af").offset(1))
+                        .strikeThrough(u->u.pattern(pat).color("#cb4466")));
+            pdf.page(samples);
+        }
+        String linked=pages(page(40,rich().link("Go","https://example.org").underline(false))).get(0);
+        check(!linked.contains(" l S"),"link decoration off");
+        String joined=pages(page(40,rich().add("First").add("Second").underline(u->u.dashed()))).get(0);
+        check(joined.split(" l S").length==2,"joined pattern");
+        check(pages(page(50,table(1).row(cell(text("x").underline(u->u.wavy()))).row("y"))).size()==1,"paint-only waves");
+        reject(()->text("bad").underline(u->u.width(-1)));
+        Styles.Style reset=new Styles.Style();
+        PdfStyle.style().underline(u->u.wavy()).underline(false).underline().apply(reset);
+        check(reset.underline && reset.under.pattern==TextDecoration.Pattern.SOLID,"reset inherited pattern");
+        PdfStyle.style().underline(u->u.dashed().width(2)).derive(PdfStyle.style().underline(u->u.offset(1))).apply(reset);
+        check(reset.under.width==2 && reset.under.offset==1,"property merge");
         // next
     }
 }

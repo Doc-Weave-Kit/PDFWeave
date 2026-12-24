@@ -517,6 +517,12 @@ public final class Blocks {
         public Text paragraphGap(double v) { return style(PdfStyle.style().paragraphGap(v)); }
         public Text lineHeight(double v) { return style(PdfStyle.style().lineHeight(v)); }
         public Text justifyLimit(double v) { return style(PdfStyle.style().justifyLimit(v)); }
+        public Text underline(boolean value) { return style(PdfStyle.style().underline(value)); }
+        public Text underline(TextDecoration value) { return style(PdfStyle.style().underline(value)); }
+        public Text underline(Consumer<TextDecoration.Builder> fn) { return underline(TextDecoration.of(fn)); }
+        public Text strikeThrough(boolean value) { return style(PdfStyle.style().strikeThrough(value)); }
+        public Text strikeThrough(TextDecoration value) { return style(PdfStyle.style().strikeThrough(value)); }
+        public Text strikeThrough(Consumer<TextDecoration.Builder> fn) { return strikeThrough(TextDecoration.of(fn)); }
         public Text underline() { return style(PdfStyle.style().underline()); }
         public Text strikeThrough() { return style(PdfStyle.style().strikeThrough()); }
         public Text justifyLastLine() { return style(PdfStyle.style().justifyLastLine()); }

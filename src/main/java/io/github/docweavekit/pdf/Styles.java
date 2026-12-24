@@ -79,6 +79,9 @@ final class Styles {
             s.justifyLast = parent.justifyLast;
             s.underline = parent.underline;
             s.strike = parent.strike;
+            s.underlineSet=parent.underlineSet;
+            s.under=parent.under;
+            s.through=parent.through;
             s.script = parent.script;
             s.containerGap = parent.containerGap;
         }
@@ -162,7 +165,8 @@ final class Styles {
         boolean matched, bold, italic, wrap = true;
         double firstIndent, hanging, letter, word, paragraphGap, containerGap;
         double stretch = Double.POSITIVE_INFINITY;
-        boolean justifyLast, underline, strike;
+        boolean justifyLast, underline, strike, underlineSet;
+        TextDecoration under=TextDecoration.DEFAULT, through=TextDecoration.DEFAULT;
         int script;
         String label;
         Blocks.Overflow overflow=Blocks.Overflow.ERROR;
@@ -242,8 +246,8 @@ final class Styles {
                 case "strike-through":
                     if (!v.equals("true") && !v.equals("false")) throw new IllegalArgumentException(v);
                     boolean flag = Boolean.parseBoolean(v);
-                    if (k.equals("underline")) return s -> s.underline = flag;
-                    if (k.equals("strike-through")) return s -> s.strike = flag;
+                    if (k.equals("underline")) return s -> { s.underlineSet=true; s.underline=flag; if (!flag) s.under=TextDecoration.DEFAULT; };
+                    if (k.equals("strike-through")) return s -> { s.strike=flag; if (!flag) s.through=TextDecoration.DEFAULT; };
                     return s -> s.justifyLast = flag;
                 case "script":
                     if (!v.matches("super|sub|normal")) throw new IllegalArgumentException(v);

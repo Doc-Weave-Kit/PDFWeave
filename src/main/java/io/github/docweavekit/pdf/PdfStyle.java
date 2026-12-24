@@ -15,6 +15,8 @@ public final class PdfStyle {
 
     public PdfStyle set(String name, String value) {
         Consumer<Styles.Style> change = Styles.Style.compile(name, value);
+        if ("false".equals(value) && ("underline".equals(name) || "strike-through".equals(name)))
+            return property(name+".reset",change).property(name,change);
         return property(name,change);
     }
 
@@ -78,6 +80,23 @@ public final class PdfStyle {
     public PdfStyle paragraphGap(double value) { return set("paragraph-gap", Double.toString(value)); }
     public PdfStyle lineHeight(double value) { return set("line-height", Double.toString(value)); }
     public PdfStyle justifyLimit(double value) { return set("justify-limit", Double.toString(value)); }
+    private PdfStyle decoration(boolean strike,TextDecoration value) {
+        Objects.requireNonNull(value);
+        String key=strike ? "strike-through" : "underline";
+        PdfStyle result=set(key,"true");
+        for (Map.Entry<String,Object> entry:value.values.entrySet()) {
+            TextDecoration part=new TextDecoration(Collections.singletonMap(entry.getKey(),entry.getValue()));
+            result=result.property(key+"."+entry.getKey(),s->{
+                if (strike) s.through=s.through.merge(part);
+                else s.under=s.under.merge(part);
+            });
+        }
+        return result;
+    }
+    public PdfStyle underline(TextDecoration value) { return decoration(false,value); }
+    public PdfStyle underline(Consumer<TextDecoration.Builder> value) { return underline(TextDecoration.of(value)); }
+    public PdfStyle strikeThrough(TextDecoration value) { return decoration(true,value); }
+    public PdfStyle strikeThrough(Consumer<TextDecoration.Builder> value) { return strikeThrough(TextDecoration.of(value)); }
     public PdfStyle underline(boolean value) { return set("underline", Boolean.toString(value)); }
     public PdfStyle underline() { return underline(true); }
     public PdfStyle strikeThrough(boolean value) { return set("strike-through", Boolean.toString(value)); }
