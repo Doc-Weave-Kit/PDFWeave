@@ -7,6 +7,6 @@ Each checkpoint is committed to main with its tests. Use the Git history of this
 - [x] Explicit ERROR (default), CLIP, SHRINK with minimum scale, and text ELLIPSIS. 1,802 checks passed.
 - [x] Outer margins, fixed-page and horizontal spacers, CLONE and CONTINUOUS on flow. 1,841 checks passed.
 - [x] Wrapping rows and column-span grids, automatic whole-row pagination. 1,875 checks passed.
-- [ ] Row-group pagination constraints.
+- [x] Best-effort table first and last row minima and footer grouping. Single-pass lookahead preserves rowspan groups. 1,912 checks passed.
 - [ ] Anchored layers, overlays and width-dependent components.
 - [ ] Bilingual documentation, examples and final regression checks.

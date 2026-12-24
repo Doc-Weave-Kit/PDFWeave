@@ -253,6 +253,11 @@ final class Flow {
         }
     }
 
+    boolean canAdvance() {
+        if (page.height==0) return false;
+        return (!boxes.isEmpty() && keepFrom!=0) || (parent!=null && parent.canAdvance());
+    }
+
     void next(double required, String detail) {
         if (page.height != 0 && split != null && keepFrom == boxes.size()-1 && keepFrom >= 0) {
             boxes.set(keepFrom,split[0]);

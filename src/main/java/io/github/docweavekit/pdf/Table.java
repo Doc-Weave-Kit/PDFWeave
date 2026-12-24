@@ -153,6 +153,15 @@ public final class Table extends Block<Table> {
     private final List<Cell[]> headers = new ArrayList<>();
     private final List<Iterable<Cell[]>> sources = new ArrayList<>();
     private boolean repeat = true;
+    private int firstRows, lastRows, footerRows;
+
+    public Table minRowsOnFirstPage(int count) { firstRows=minimum(count); return this; }
+    public Table minRowsOnLastPage(int count) { lastRows=minimum(count); return this; }
+    public Table keepFooterWithRows(int count) { footerRows=minimum(count); return this; }
+    private static int minimum(int count) {
+        if (count<0) throw new IllegalArgumentException("Row minimum cannot be negative");
+        return count;
+    }
     private final List<Cell[]> footers = new ArrayList<>();
     private final Map<Integer,PdfStyle> columnStyles = new HashMap<>();
     private Component empty;
@@ -349,6 +358,33 @@ public final class Table extends Block<Table> {
         }
     }
 
+    /** Keep only the requested leading or trailing window plus one rowspan group.
+     * A group is measured once per width and never asks the source for a second copy.
+     */
+    private final class Pending {
+        final Function<double[],Box> layout;
+        final long number, count;
+        Box box;
+        double width;
+
+        Pending(Flow f,Style s,Sections it,Part part) {
+            number=it.data.number+it.summary.number+1;
+            Rows rows=it.next(part.x.length-1);
+            long start=rows.number;
+            layout=movable(f,s,rows);
+            box=layout.apply(part.x);
+            width=part.w;
+            count=rows==it.data ? rows.number-start : 0;
+        }
+        Box at(Part part) {
+            if (part.w!=width) {
+                box=layout.apply(part.x);
+                width=part.w;
+            }
+            return box;
+        }
+    }
+
     @Override
     void flow(Flow f) {
         Style s = f.current;
@@ -360,29 +396,57 @@ public final class Table extends Block<Table> {
         Box header = title.apply(part.x);
         part.add(header,title);
         Sections it = new Sections(f.pdf);
-        boolean hasRow = false;
-        while (it.hasNext()) {
-            long firstRow = it.data.number+it.summary.number+1;
-            Function<double[],Box> layout = movable(f,s,it.next(part.x.length-1));
-            Box b = layout.apply(part.x);
-            if (s.height(part.h+b.h) > f.remaining()+.001) {
-                if (hasRow) f.add(part.box());
-                boolean show = !hasRow || repeat;
-                double reserved = show ? header.h : 0;
-                String detail = ", row " + firstRow + ", header " + PdfOutput.n(reserved) + " pt";
-                f.next(s.height(reserved+b.h),detail);
-                double oldWidth = part.w;
-                part = new Part(s,f.width,movable);
-                if (oldWidth != part.w) {
-                    if (show) header = title.apply(part.x);
-                    b = layout.apply(part.x);
-                }
-                if (show) part.add(header,title);
-                double required = s.height(part.h+b.h);
-                if (required > f.remaining()+.001) throw f.exceeds(required,detail);
+        boolean hasRow=false, first=true, relaxed=false;
+        int tail=Math.max(lastRows,footers.isEmpty() ? 0 : footerRows);
+        Deque<Pending> window=new ArrayDeque<>();
+        long buffered=0, placed=0;
+        while (!window.isEmpty() || it.hasNext()) {
+            while (it.hasNext() && (window.isEmpty() || (tail>0 && buffered<=tail)
+                    || (first && buffered<firstRows))) {
+                Pending group=new Pending(f,s,it,part);
+                window.addLast(group);
+                buffered+=group.count;
             }
-            part.add(b,layout);
-            hasRow = true;
+            Pending next=window.getFirst();
+            Box b=next.at(part);
+            boolean trailing=tail>0 && buffered<=tail && !it.hasNext();
+            double planned=b.h;
+            if (!relaxed && (first && firstRows>0 || trailing)) {
+                planned=0;
+                long n=0;
+                for (Pending candidate:window) {
+                    planned+=candidate.at(part).h;
+                    n+=candidate.count;
+                    if (!trailing && n>=firstRows) break;
+                }
+            }
+            boolean overflow=s.height(part.h+b.h)>f.remaining()+.001;
+            boolean move=s.height(part.h+planned)>f.remaining()+.001 && !relaxed &&
+                    (hasRow && placed>=firstRows || !hasRow && f.canAdvance());
+            if (overflow || move) {
+                if (hasRow) f.add(part.box());
+                boolean show=!hasRow || repeat;
+                double reserved=show ? header.h : 0;
+                String detail=", row "+next.number+", header "+PdfOutput.n(reserved)+" pt";
+                if (!overflow) detail+=trailing ? ", keep tail" : ", keep first rows";
+                else if (placed<firstRows || relaxed) detail+=", row minimum relaxed";
+                f.next(s.height(reserved+b.h),detail);
+                double oldWidth=part.w;
+                part=new Part(s,f.width,movable);
+                if (show && oldWidth!=part.w) header=title.apply(part.x);
+                if (show) part.add(header,title);
+                b=next.at(part);
+                double required=s.height(part.h+b.h);
+                if (required>f.remaining()+.001) throw f.exceeds(required,detail);
+                // On an empty page the minimum is best effort. Always place one whole group.
+                relaxed=trailing;
+            }
+            part.add(b,next.layout);
+            first=false;
+            hasRow=true;
+            placed+=next.count;
+            buffered-=next.count;
+            window.removeFirst();
         }
         if (!hasRow && s.height(part.h) > f.remaining()+.001) {
             f.next(s.height(part.h),", header");

@@ -56,6 +56,17 @@ final class ControlChecks {
                 .size()==1,"natural wrap");
         reject(()->grid(0,card));
         reject(()->text("x").colSpan(0));
+        List<String> lead=pages(page().add(space(65),table(1).cellPadding(0)
+                .minRowsOnFirstPage(3).row("A").row("B").row("C").row("D")));
+        check(lead.size()==2 && !lead.get(0).contains(encoded("A")),"move short first part");
+        List<String> tail=pages(page().add(table(1).cellPadding(0).minRowsOnLastPage(3)
+                .row("A").row("B").row("C").row("D").row("E").row("F").row("G")));
+        check(tail.size()==2 && tail.get(1).contains(encoded("E")),"rebalance final rows");
+        List<String> totals=pages(page().add(table(1).cellPadding(0).keepFooterWithRows(2)
+                .row("A").row("B").row("C").row("D").row("E").row("F").footer("TOTAL")));
+        check(totals.size()==2 && totals.get(1).contains(encoded("E"))
+                && totals.get(1).contains(encoded("TOTAL")),"footer with data");
+        reject(()->table(1).minRowsOnFirstPage(-1));
         List<Double> widths=new ArrayList<>();
         pages(page().add(row(canvas(10,d->widths.add(d.width)).minWidth(180).flex(1),
                 canvas(10,d->widths.add(d.width)).flex(1)),
