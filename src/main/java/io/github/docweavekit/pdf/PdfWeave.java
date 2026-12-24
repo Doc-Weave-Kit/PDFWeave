@@ -134,13 +134,14 @@ public final class PdfWeave implements AutoCloseable {
         return this;
     }
 
-    public PdfWeave debugLayout(Path path) {
+    public PdfWeave debugLayout(Path path) { return debugLayout(path,10000); }
+    public PdfWeave debugLayout(Path path,int limit) {
         check();
         Path absolute = path.toAbsolutePath().normalize();
         if (trace!=null || pageCount()!=0 || layingOut || (destination!=null &&
                 absolute.equals(destination.normalize())) || absolute.equals(stage))
             throw new IllegalArgumentException("Choose a separate layout path before rendering");
-        trace=new LayoutTrace(absolute);
+        trace=new LayoutTrace(absolute,limit);
         return this;
     }
     public void abort() { failed = true; }

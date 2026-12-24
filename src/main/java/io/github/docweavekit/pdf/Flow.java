@@ -29,6 +29,8 @@ final class Flow {
     private PageFrame frame;
     private PageDecoration decoration=PageDecoration.CLONE;
     private boolean continued;
+    boolean preferWhole;
+    private int fragmentNumber=1;
     private double used;
     private boolean first = true, pendingBreak;
 
@@ -118,7 +120,7 @@ final class Flow {
                 }
             } catch (IllegalArgumentException e) {
                 if (pdf.out.cancelled || e instanceof LayoutFailure) throw e;
-                throw new LayoutFailure(label + ", page " + (pdf.pageCount()+1) + ": " + e.getMessage(), e);
+                throw new LayoutFailure(path() + " (fragment "+fragmentNumber+", width "+PdfOutput.n(width)+" pt)" + ", page " + (pdf.pageCount()+1) + ": " + e.getMessage(), e);
             } finally {
                 label = previous;
                 current = previousStyle;
@@ -130,6 +132,10 @@ final class Flow {
     private static final class LayoutFailure extends IllegalArgumentException {
         private static final long serialVersionUID = 1L;
         LayoutFailure(String message,Throwable cause) { super(message,cause); }
+    }
+
+    private String path() {
+        return parent==null ? label : parent.path()+" / "+label;
     }
 
     private void start() {
@@ -207,7 +213,7 @@ final class Flow {
         return new IllegalArgumentException("Component " + label + ", page " + (pdf.pageCount()+1)
                 + detail + ": required " + PdfOutput.n(required) + " pt, available "
                 + PdfOutput.n(Math.max(0, remaining())) + " pt"
-                + (keepFrom >= 0 ? " (keepWithNext)" : ""));
+                + (keepFrom >= 0 ? " (keepWithNext)" : "")+"; reduce insets or size, or allow splitting");
     }
 
     private Box fragment(List<Box> children,boolean more) {
@@ -243,6 +249,7 @@ final class Flow {
             used = 0;
         } else {
             parent.add(fragment(new ArrayList<>(boxes),more));
+            if (more) fragmentNumber++;
             if (more && decoration==PageDecoration.CONTINUOUS) {
                 continued=true;
                 root.pad[0]=0;
@@ -259,6 +266,13 @@ final class Flow {
     }
 
     void next(double required, String detail) {
+        // Move at most one bounded prefix. No provider replay on a uniform page.
+        if (preferWhole && parent!=null && parent.canAdvance() && !variable && fragmentNumber==1) {
+            preferWhole=false;
+            parent.next(required, " / "+label+detail);
+            refresh();
+            if (required<=remaining()+.001) return;
+        }
         if (page.height != 0 && split != null && keepFrom == boxes.size()-1 && keepFrom >= 0) {
             boxes.set(keepFrom,split[0]);
             boxes.add(split[1]);

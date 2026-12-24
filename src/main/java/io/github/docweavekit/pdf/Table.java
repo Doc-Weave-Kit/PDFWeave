@@ -331,6 +331,7 @@ public final class Table extends Block<Table> {
         final List<Box> boxes = new ArrayList<>();
         final List<Function<double[],Box>> layouts = new ArrayList<>();
         double h;
+        boolean firstAttempt=true;
 
         Part(Style s, double available, boolean movable) {
             this.movable = movable;
@@ -423,6 +424,12 @@ public final class Table extends Block<Table> {
             boolean overflow=s.height(part.h+b.h)>f.remaining()+.001;
             boolean move=s.height(part.h+planned)>f.remaining()+.001 && !relaxed &&
                     (hasRow && placed>=firstRows || !hasRow && f.canAdvance());
+            if (avoid && hasRow && overflow && !f.variable && f.canAdvance() && part.firstAttempt) {
+                part.firstAttempt=false;
+                f.next(s.height(part.h+b.h),", avoidBreak");
+                overflow=s.height(part.h+b.h)>f.remaining()+.001;
+                move=false;
+            }
             if (overflow || move) {
                 if (hasRow) f.add(part.box());
                 boolean show=!hasRow || repeat;

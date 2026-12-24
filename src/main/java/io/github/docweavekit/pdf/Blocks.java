@@ -124,6 +124,7 @@ public final class Blocks {
             view.inline = inline;
             view.together = together;
             view.keep = keep;
+            view.avoid = avoid;
             view.classes = classes;
             view.id = id;
             view.flex = flex;
@@ -155,11 +156,12 @@ public final class Blocks {
         }
         @Override void flow(Flow f) {
             Style s = f.current;
-            if (gap < 0 && inline == null && classes.isEmpty() && margin==null && !hasPadding() && !s.matched && !keep) {
+            if (gap < 0 && inline == null && classes.isEmpty() && margin==null && !hasPadding() && !s.matched && !keep && !avoid) {
                 f.render(items);
                 return;
             }
             Flow child = new Flow(f, s, gap, keep, decoration);
+            child.preferWhole=avoid;
             child.render(items);
             child.finish();
         }
@@ -329,7 +331,7 @@ public final class Blocks {
             return overflow(Overflow.SHRINK);
         }
 
-        boolean together, keep;
+        boolean together, keep, avoid;
 
         @SuppressWarnings("unchecked")
         public B id(String name) {
@@ -339,7 +341,10 @@ public final class Blocks {
         }
 
         @SuppressWarnings("unchecked")
-        public B keepTogether() { together = true; return (B)this; }
+        public B avoidBreak() { avoid=true; together=false; return (B)this; }
+
+        @SuppressWarnings("unchecked")
+        public B keepTogether() { avoid=false; together = true; return (B)this; }
 
         @SuppressWarnings("unchecked")
         public B keepWithNext() { keep = true; return (B)this; }

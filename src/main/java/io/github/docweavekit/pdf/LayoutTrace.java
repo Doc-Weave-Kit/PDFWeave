@@ -13,7 +13,13 @@ final class LayoutTrace {
     private final StringBuilder json=new StringBuilder("{\"units\":\"pt\",\"pages\":[");
     private final Deque<Integer> stack=new ArrayDeque<>();
     private int index;
-    LayoutTrace(Path destination) { this.destination=destination; }
+    private int remaining, skipped;
+    private boolean truncated, open;
+    LayoutTrace(Path destination,int limit) {
+        if (limit<1) throw new IllegalArgumentException("Positive trace limit required");
+        this.destination=destination;
+        remaining=limit;
+    }
 
     private static String quote(String s) {
         if (s==null) return "null";
@@ -28,6 +34,9 @@ final class LayoutTrace {
     }
 
     void page(int number,double width,double height,String reason) {
+        open=remaining>0;
+        if (!open) { truncated=true; return; }
+        remaining--;
         if (number>1) json.append(',');
         json.append("{\"page\":").append(number).append(",\"width\":").append(n(width))
             .append(",\"height\":").append(n(height)).append(",\"break\":").append(quote(reason))
@@ -35,6 +44,8 @@ final class LayoutTrace {
         index=0;
     }
     void start(Style s,double x,double y,double width,double height,boolean overflow,String cell) {
+        if (remaining==0) { truncated=true; skipped++; return; }
+        remaining--;
         if (index>0) json.append(',');
         json.append("{\"index\":").append(++index).append(",\"parent\":").append(stack.peek())
             .append(",\"element\":").append(quote(s.element)).append(",\"label\":").append(quote(s.label))
@@ -45,13 +56,13 @@ final class LayoutTrace {
             .append(",\"italic\":").append(s.italic).append(",\"overflow\":").append(overflow).append('}');
         stack.push(index);
     }
-    void end() { stack.pop(); }
-    void endPage() { json.append("]}"); }
+    void end() { if (skipped>0) skipped--; else stack.pop(); }
+    void endPage() { if (open) json.append("]}"); }
 
     void save(PdfOutput output) throws IOException {
         Path stage=Files.createTempFile(destination.getParent(),".layout-", ".part");
         try {
-            json.append("]}");
+            json.append("],\"truncated\":").append(truncated).append("}");
             try (Writer writer=Files.newBufferedWriter(stage,StandardCharsets.UTF_8)) {
                 for (int i=0;i<json.length();i+=8192) {
                     output.checkpoint();

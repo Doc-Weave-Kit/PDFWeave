@@ -42,6 +42,7 @@ public final class Checks {
         PageControlChecks.run();
         ControlChecks.run();
         RevisionChecks.run();
+        RoadmapChecks.run();
         CanvasChecks.run();
         String report = load("annual-report.pdf");
         check(

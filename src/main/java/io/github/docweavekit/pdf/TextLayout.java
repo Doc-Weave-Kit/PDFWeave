@@ -233,6 +233,10 @@ final class TextLayout {
         movable = responsive && (f.movable || text.keep);
         double width = base.inner(f.width);
         layout(width);
+        if (text.avoid && f.canAdvance()) {
+            double h=base.height(group(0,boxes.size()).h);
+            if (h>f.remaining()+.001) f.next(h,", avoidBreak");
+        }
         for (int start=0; start<boxes.size();) {
             double available = base.inner(f.width);
             if (available != width) {
