@@ -103,7 +103,7 @@ final class RevisionChecks {
         try (PdfWeave pdf=PdfWeave.open(new ByteArrayOutputStream())) {
             Styles.Style root=pdf.styles.resolve(null,"page","");
             check(text("m").minHeight(50).measure(pdf,root,80).h==50,"minimum height");
-            check(text("a\nb").maxHeight(18).measure(pdf,root,80).h==18,"maximum height");
+            check(text("a\nb").maxHeight(18).overflow(Overflow.CLIP).measure(pdf,root,80).h==18,"maximum height");
             reject(()->text("x").minWidth(90).measure(pdf,root,80));
             reject(()->text("x").minHeight(90).fixedHeight(80).measure(pdf,root,80));
             Theme theme=Theme.theme();
@@ -122,7 +122,7 @@ final class RevisionChecks {
         ByteArrayOutputStream out=new ByteArrayOutputStream();
         try (PdfWeave pdf=PdfWeave.open(out)) {
             pdf.page(Page.fixed(120,100).margin(0).add(rich().link("one","https://example.org")
-                    .add("\n").link("two","https://example.org").fixedHeight(9),
+                    .add("\n").link("two","https://example.org").fixedHeight(9).overflow(Overflow.CLIP),
                     rich().add("First\n").link("hidden","https://example.org").maxLines(1).ellipsis()));
         }
         String clipped=validate(out.toByteArray());

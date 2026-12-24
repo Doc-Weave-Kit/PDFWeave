@@ -109,6 +109,8 @@ public final class Blocks {
             Iterator<Component> iterator = pdf.items(items).iterator();
             if (!iterator.hasNext()) return null;
             Sequence view = new Sequence(() -> iterator,gap);
+            view.overflow=overflow;
+            view.minScale=minScale;
             view.inline = inline;
             view.together = together;
             view.keep = keep;
@@ -237,6 +239,8 @@ public final class Blocks {
         return new Tree.Node(component, children);
     }
 
+    public enum Overflow { ERROR, CLIP, ELLIPSIS, SHRINK }
+
     public abstract static class Block<B extends Block<B>> extends Padded<B> implements Component {
         final String element;
         String id;
@@ -259,6 +263,23 @@ public final class Blocks {
         public B minHeight(double pt) { return style(PdfStyle.style().set("min-height",Double.toString(pt))); }
         public B maxHeight(double pt) { return style(PdfStyle.style().set("max-height",Double.toString(pt))); }
         public B fixedHeight(double pt) { return style(PdfStyle.style().set("height",Double.toString(pt))); }
+
+        Overflow overflow = Overflow.ERROR;
+        double minScale = .5;
+
+        @SuppressWarnings("unchecked")
+        public B overflow(Overflow value) {
+            if (value==Overflow.ELLIPSIS && !(this instanceof Text))
+                throw new IllegalArgumentException("ELLIPSIS requires text");
+            overflow=Objects.requireNonNull(value);
+            return (B)this;
+        }
+
+        public B shrinkToFit(double minimum) {
+            if (positive(minimum)>1) throw new IllegalArgumentException("Scale must be in (0,1]");
+            minScale=minimum;
+            return overflow(Overflow.SHRINK);
+        }
 
         boolean together, keep;
 
@@ -314,6 +335,8 @@ public final class Blocks {
         Style style(PdfWeave pdf, Style parent) {
             Style s = pdf.styles.resolve(parent, element, classes);
             s.label = label();
+            s.overflow=overflow;
+            s.minScale=minScale;
             if (inline != null) inline.apply(s);
             applyPadding(s);
             return s;

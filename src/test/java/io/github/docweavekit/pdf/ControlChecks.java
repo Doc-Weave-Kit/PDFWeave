@@ -21,6 +21,16 @@ final class ControlChecks {
                 && !symbols.contains("/PdfWeaveSymbols3"),"embed only painted fonts");
         reject(()->Wingdings.symbol(4,33));
         reject(()->Wingdings.symbol(1,0));
+        try (PdfWeave pdf=PdfWeave.open(new java.io.ByteArrayOutputStream())) {
+            Styles.Style root=new Styles.Style();
+            reject(()->space(50).maxHeight(20).measure(pdf,root,100));
+            reject(()->space(50).maxHeight(20).shrinkToFit(.8).measure(pdf,root,100));
+            reject(()->space(50).overflow(Overflow.ELLIPSIS));
+            pdf.page(page().add(space(50).maxHeight(20).shrinkToFit(.4)));
+        }
+        String dots=pages(page().add(text("one\ntwo\nthree").maxHeight(21)
+                .overflow(Overflow.ELLIPSIS))).get(0);
+        check(dots.contains(encoded("one")+"85") && !dots.contains(encoded("two")),"height ellipsis");
         List<Double> widths=new ArrayList<>();
         pages(page().add(row(canvas(10,d->widths.add(d.width)).minWidth(180).flex(1),
                 canvas(10,d->widths.add(d.width)).flex(1)),

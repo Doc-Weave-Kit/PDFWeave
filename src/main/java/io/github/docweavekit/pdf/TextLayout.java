@@ -25,10 +25,11 @@ final class TextLayout {
     private final List<Paragraph> paragraphs = new ArrayList<>();
     private final List<Integer> offsets = new ArrayList<>();
     private boolean responsive, movable;
-    private int previousLines;
+    private int previousLines,limit;
 
     TextLayout(Text text, PdfWeave pdf, Style base) {
         this.text = text;
+        limit=text.limit;
         this.pdf = pdf;
         this.base = base;
     }
@@ -100,7 +101,7 @@ final class TextLayout {
             if (text.paragraphs != null && text.paragraphs.containsKey(i)) {
                 if (i>0) {
                     save(letters,paragraph,width,true);
-                    if (!responsive && boxes.size()>=text.limit) break;
+                    if (!responsive && boxes.size()>=limit) break;
                     letters = new ArrayList<>();
                 }
                 paragraph = text.paragraphStyle(pdf,base,i);
@@ -116,13 +117,13 @@ final class TextLayout {
                 letters.add(cp=='\n' ? null : new Letter(face.glyph(cp,pdf.out),style,run.action));
             }
         }
-        if (responsive || boxes.size()<text.limit) save(letters,paragraph,width,false);
+        if (responsive || boxes.size()<limit) save(letters,paragraph,width,false);
         boundaries.add(boxes.size());
     }
 
     private void save(List<Letter> letters, Style style, double width, boolean more) {
         if (responsive) paragraphs.add(new Paragraph(letters,style));
-        if (boxes.size()<text.limit) paragraph(letters,style,width,more,0);
+        if (boxes.size()<limit) paragraph(letters,style,width,more,0);
     }
 
     private void paragraph(List<Letter> letters, Style style, double width, boolean more, int start) {
@@ -133,13 +134,13 @@ final class TextLayout {
             double indent = first ? style.firstIndent : style.hanging;
             double area = Blocks.positive(width-indent);
             if (responsive) offsets.add(start);
-            boolean last = previousLines+boxes.size()+1 == text.limit;
+            boolean last = previousLines+boxes.size()+1 == limit;
             int end = LineBreaker.end(letters,start,area,style.wrap,last);
             boolean hard = end < letters.size() && letters.get(end)==null;
             boolean soft = end < letters.size() && !hard;
             List<Letter> row = new ArrayList<>(letters.subList(start,end));
             boolean truncated = last && (end < letters.size() || more);
-            if (truncated && text.dots) {
+            if (truncated && (text.dots || base.overflow==Blocks.Overflow.ELLIPSIS)) {
                 Style tail = row.isEmpty() ? style : row.get(row.size()-1).style;
                 Fonts.GlyphSource face = pdf.fonts.resolve(tail.family,tail.bold,tail.italic);
                 Letter dots = new Letter(face.glyph(0x2026,pdf.out),tail,null);
@@ -174,6 +175,20 @@ final class TextLayout {
 
     Box measure(double width) {
         layout(width);
+        if (base.overflow==Blocks.Overflow.ELLIPSIS && Double.isFinite(base.contentLimit())) {
+            double h=0;
+            for (int i=0;i<boxes.size();i++) {
+                h+=gap(i,0)+boxes.get(i).h;
+                if (h<=base.contentLimit()+.001) continue;
+                if (i==0) throw new IllegalArgumentException("No room for one complete line");
+                limit=i;
+                boxes.clear();
+                gaps.clear();
+                boundaries.clear();
+                layout(width);
+                break;
+            }
+        }
         return group(0,boxes.size());
     }
 
@@ -193,7 +208,7 @@ final class TextLayout {
             offsets.subList(start,offsets.size()).clear();
             boundaries.tailSet(start,false).clear();
         } else target.previousLines = start;
-        for (int i=para;i<paragraphs.size() && target.previousLines+target.boxes.size()<text.limit;i++) {
+        for (int i=para;i<paragraphs.size() && target.previousLines+target.boxes.size()<limit;i++) {
             Paragraph p = paragraphs.get(i);
             target.paragraph(p.letters,p.style,width,i+1<paragraphs.size(),i==para ? offset : 0);
         }

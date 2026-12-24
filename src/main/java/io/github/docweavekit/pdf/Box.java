@@ -41,6 +41,19 @@ final class Box {
     }
 
     Box wrap(Style s, double w) {
+        if (this==HIDDEN) return this;
+        double limit=s.contentLimit();
+        if (h>limit+.001 && s.overflow!=Blocks.Overflow.CLIP) {
+            double factor=limit/h;
+            if (s.overflow!=Blocks.Overflow.SHRINK || factor<s.minScale)
+                throw new IllegalArgumentException(s.label+" content requires "+PdfOutput.n(h)
+                        +" pt, available "+PdfOutput.n(limit)+" pt ("+s.overflow+")");
+            double free=s.inner(w)*(1-factor);
+            double dx=s.align.equals("center") ? free/2 : s.align.equals("right") ? free : 0;
+            Box scaled=new Box(limit,baseline*factor,(c,x,y)->
+                    c.scaled(x+dx,y,factor,()->draw(c,0,0)));
+            return scaled.wrap(s,w,0);
+        }
         return wrap(s,w,0);
     }
 

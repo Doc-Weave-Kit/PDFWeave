@@ -165,7 +165,13 @@ final class Styles {
         boolean justifyLast, underline, strike;
         int script;
         String label;
+        Blocks.Overflow overflow=Blocks.Overflow.ERROR;
+        double minScale=.5;
         double maxHeight, fixedHeight;
+        double contentLimit() {
+            double limit=fixedHeight>0 ? fixedHeight : maxHeight;
+            return limit==0 ? Double.POSITIVE_INFINITY : limit-pad[0]-pad[2];
+        }
         double minWidth, maxWidth, radius, lineGap, dx, dy;
         Map<String, String> options;
 
