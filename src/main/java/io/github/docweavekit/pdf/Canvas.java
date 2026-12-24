@@ -25,10 +25,36 @@ final class Canvas {
     }
 
     final Set<Integer> shadings=new LinkedHashSet<>();
+    final Set<Integer> states=new LinkedHashSet<>();
+    private AffineTransform rotation;
     private Area outlineClip;
+
+    void layer(double x,double y,double degrees,double alpha,Runnable body) {
+        if (alpha==0) return;
+        AffineTransform prior=rotation;
+        ops.append("q ");
+        if (alpha<1) {
+            int id=pdf.opacities.computeIfAbsent(alpha,v->pdf.out.object(
+                    "<< /Type /ExtGState /ca "+n(v)+" /CA "+n(v)+" >>"));
+            states.add(id);
+            ops.append("/G"+id+" gs ");
+        }
+        if (degrees!=0) {
+            double angle=Math.toRadians(degrees);
+            rotation=prior==null ? new AffineTransform() : new AffineTransform(prior);
+            rotation.rotate(angle,translateX+scale*x,translateY+scale*y);
+            double[] m=new double[6];
+            AffineTransform.getRotateInstance(-angle,x,height-y).getMatrix(m);
+            for (double v:m) ops.append(SvgPdf.number(v)).append(' ');
+            ops.append("cm ");
+        }
+        try { body.run(); }
+        finally { rotation=prior; ops.append("Q\n"); }
+    }
     void clipPath(Shape outline,Runnable body) {
         Area prior=outlineClip;
         AffineTransform device=new AffineTransform(scale,0,0,scale,translateX,translateY);
+        if (rotation!=null) device.preConcatenate(rotation);
         outlineClip=new Area(device.createTransformedShape(outline));
         if (prior!=null) outlineClip.intersect(prior);
         ops.append("q ");
@@ -54,6 +80,10 @@ final class Canvas {
     private Rectangle2D clip;
 
     void clipped(double x,double y,double w,double h,Runnable paint) {
+        if (rotation!=null) {
+            clipPath(new Rectangle2D.Double(x,y,w,h),paint);
+            return;
+        }
         Rectangle2D saved=clip;
         clip=new Rectangle2D.Double(translateX+x*scale,translateY+y*scale,w*scale,h*scale);
         if (saved!=null) clip=clip.createIntersection(saved);
@@ -217,6 +247,10 @@ final class Canvas {
         y = translateY + y * scale;
         w *= scale;
         h *= scale;
+        if (rotation!=null) {
+            Rectangle2D box=rotation.createTransformedShape(new Rectangle2D.Double(x,y,w,h)).getBounds2D();
+            x=box.getX(); y=box.getY(); w=box.getWidth(); h=box.getHeight();
+        }
         if (clip!=null) {
             Rectangle2D visible=clip.createIntersection(new Rectangle2D.Double(x,y,w,h));
             if (visible.isEmpty()) return;

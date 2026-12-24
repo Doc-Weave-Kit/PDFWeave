@@ -715,7 +715,20 @@ public final class Blocks {
     public static final class Layer {
         final Position position;
         final Component component;
-        double dx,dy,width;
+        double dx,dy,width,rotation,opacity=1;
+        int order;
+        public Layer zIndex(int z) { order=z; return this; }
+        public Layer rotate(double degrees) { rotation=finite(degrees); return this; }
+        public Layer opacity(double value) {
+            if (nonnegative(value)>1) throw new IllegalArgumentException("Opacity exceeds 1");
+            opacity=value;
+            return this;
+        }
+        Box paint(Box b,double w) {
+            if (rotation==0 && opacity==1) return b;
+            double angle=rotation,alpha=opacity;
+            return new Box(b.h,b.baseline,(c,x,y)->c.layer(x+w/2,y+b.h/2,angle,alpha,()->b.draw(c,x,y)));
+        }
         Layer(Position position,Component component) {
             this.position=Objects.requireNonNull(position);
             this.component=Objects.requireNonNull(component);
@@ -734,11 +747,13 @@ public final class Blocks {
             super("overlay");
             this.base=Objects.requireNonNull(base);
             this.layers=layers.clone();
+            Arrays.sort(this.layers,Comparator.comparingInt(l->l.order));
         }
         Box content(PdfWeave pdf,Style style,double width) {
             Box background=pdf.render(base).measure(pdf,style,width);
             if (background==Box.HIDDEN) return background;
             List<Box> boxes=new ArrayList<>();
+            List<Box> behind=new ArrayList<>();
             for (Layer layer:layers) {
                 Block<?> block=pdf.render(layer.component);
                 double w=layer.width>0 ? layer.width : Grid.preferred(block,pdf,style,width);
@@ -748,9 +763,10 @@ public final class Blocks {
                 double y=layer.position.y(background.h-b.h)+layer.dy;
                 if (x<-.001 || y<-.001 || x+w>width+.001 || y+b.h>background.h+.001)
                     throw new IllegalArgumentException("Layer outside overlay bounds");
-                boxes.add(b.shift(x,y));
+                (layer.order<0 ? behind : boxes).add(layer.paint(b,w).shift(x,y));
             }
             return new Box(background.h,background.baseline,(c,x,y)->{
+                for (Box layer:behind) layer.draw(c,x,y);
                 background.draw(c,x,y);
                 for (Box layer:boxes) layer.draw(c,x,y);
             });

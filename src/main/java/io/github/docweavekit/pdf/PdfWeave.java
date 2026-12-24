@@ -60,6 +60,7 @@ public final class PdfWeave implements AutoCloseable {
         return active == null ? items : () -> active.iterator(items);
     }
 
+    final Map<Double,Integer> opacities=new HashMap<>();
     final Map<String,Integer> gradients=new LinkedHashMap<>();
     Flow measuring;
     double atomicLimit = 14400;
@@ -327,6 +328,7 @@ public final class PdfWeave implements AutoCloseable {
                                 + resources(c.fonts, "F")
                                 + " >> /XObject << "
                                 + resources(c.images, "I")
+                                + (c.states.isEmpty() ? "" : " >> /ExtGState << "+resources(c.states,"G"))
                                 + (c.shadings.isEmpty() ? "" : " >> /Shading << "+resources(c.shadings,"S"))
                                 + " >> >> /Annots ["
                                 + c.annots

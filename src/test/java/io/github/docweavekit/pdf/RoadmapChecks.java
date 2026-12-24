@@ -51,6 +51,16 @@ final class RoadmapChecks {
                 && result.get(2).contains(" W n"),"continuous clipping");
         check(pages(page(50,text("Layer").radiusTop("2mm").gradient("red","blue"))).get(0)
                 .contains(" sh Q"),"gradient");
+        String stack=pages(page(80,overlay(space(50),center(text("Front")).opacity(.5).rotate(12),
+                center(text("Back")).zIndex(-1)))).get(0);
+        check(stack.indexOf(encoded("Back"))<stack.indexOf(encoded("Front")) && stack.contains(" gs "),"stable z order");
+        PdfStyle shared=PdfStyle.style().bold().radius(5).background("blue");
+        Styles.Style parent=new Styles.Style();
+        shared.apply(parent);
+        Styles.Style child=new Styles().resolve(parent,"text","");
+        check(child.bold && child.bg==null && child.radius==0,"only typography inherited");
+        shared.bold(false).apply(child);
+        check(parent.bold && !child.bold,"explicit false survives");
         // next
     }
 }

@@ -53,7 +53,7 @@ final class PageRenderer {
             }
             if (x<-.001 || x+w>page.width+.001) throw new IllegalArgumentException("Overlay width exceeds page");
             if (y<-.001 || y+b.h>h+.001) throw new IllegalArgumentException("Overlay height exceeds page");
-            layers.set(i,b.shift(x,y));
+            layers.set(i,(layer.layer==null ? b : layer.layer.paint(b,w)).shift(x,y));
         }
         if (h <= 0 || h > 14400 || page.width > 14400)
             throw new IllegalArgumentException("Page dimensions must be in (0,14400] pt");
