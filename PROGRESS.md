@@ -11,3 +11,4 @@ Each checkpoint is committed to main with its tests. Use the Git history of this
 - [x] Nine-position anchors against paper, margin or body, local overlays, width-dependent atomic components. 1,942 checks passed.
 - [x] Four-page LayoutGuideReport exercises cards, overlays, all image modes and a paginated ledger. 1,960 checks passed.
 - [ ] Bilingual guides and final regression checks.
+- [x] Bilingual layout chapter with worked sizing, page controls and migration examples.
