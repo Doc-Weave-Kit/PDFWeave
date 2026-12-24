@@ -58,25 +58,25 @@ public final class Card extends Block<Card> {
             double room=ctx.width()-2*inset;
             if (room<=0) throw new IllegalArgumentException("Title bar too narrow for controls");
             return overlay(canvas(bar,d->{
-            d.fillRect(0,0,d.width,bar,fill);
-            double y=bar/2;
-            if (preset==Window.WINDOWS) {
-                double a=d.width-10-diameter,b=a-spacing-diameter;
-                d.line(a,y-4,a+8,y+4,ink,1);
-                d.line(a,y+4,a+8,y-4,ink,1);
-                d.strokeRect(b,y-4,8,8,ink,1);
-                d.line(b-spacing-diameter,y,b-spacing,y,ink,1);
-            } else {
-                for (int i=0;i<3;i++)
-                    d.fillCircle(9+diameter/2+i*(diameter+spacing),y,diameter/2,colors[i]);
-                if (preset==Window.BROWSER && d.width>2*inset)
-                    d.fillRoundRect(inset,y-bar*.31,d.width-2*inset,bar*.62,bar*.25,"white");
-                if (preset==Window.TERMINAL) {
-                    d.line(inset,y-3,inset+4,y,ink,1);
-                    d.line(inset+4,y,inset,y+3,ink,1);
+                d.fillRect(0,0,d.width,bar,fill);
+                double y=bar/2;
+                if (preset==Window.WINDOWS) {
+                    double a=d.width-10-diameter,b=a-spacing-diameter;
+                    d.line(a,y-4,a+8,y+4,ink,1);
+                    d.line(a,y+4,a+8,y-4,ink,1);
+                    d.strokeRect(b,y-4,8,8,ink,1);
+                    d.line(b-spacing-diameter,y,b-spacing,y,ink,1);
+                } else {
+                    for (int i=0;i<3;i++)
+                        d.fillCircle(9+diameter/2+i*(diameter+spacing),y,diameter/2,colors[i]);
+                    if (preset==Window.BROWSER && d.width>2*inset)
+                        d.fillRoundRect(inset,y-bar*.31,d.width-2*inset,bar*.62,bar*.25,"white");
+                    if (preset==Window.TERMINAL) {
+                        d.line(inset,y-3,inset+4,y,ink,1);
+                        d.line(inset+4,y,inset,y+3,ink,1);
+                    }
                 }
-            }
-        }),center(caption).width(room));
+            }),center(caption).width(room));
         });
     }
     private Bands templates() {

@@ -138,18 +138,28 @@ final class Styles {
 
     static final class Stroke {
         boolean visible = true;
+        String pattern="solid";
+        double[] dashes() {
+            if (pattern.equals("dashed")) return new double[]{4*width,2*width};
+            if (pattern.equals("dotted")) return new double[]{0,2.5*width};
+            return null;
+        }
         double width = 1;
         Color color = Color.BLACK;
 
         Stroke(Stroke other) {
             visible = other.visible;
+            pattern = other.pattern;
             color = other.color;
             width = other.width;
         }
 
         Stroke(String spec) {
             for (String part : spec.split("\\s+")) {
-                if (part.equals("solid")) continue;
+                if (part.equals("solid") || part.equals("dashed") || part.equals("dotted")) {
+                    pattern=part;
+                    continue;
+                }
                 if (part.equals("none") || part.equals("hidden")) visible = false;
                 else if (part.matches("(?i)[.0-9]+(pt|px|cm|mm|in|pc)?")) width = length(part);
                 else color = color(part);
@@ -387,9 +397,9 @@ final class Styles {
                     patch = edge -> edge.width = w;
                     break;
                 case "style":
-                    if (!value.matches("solid|hidden|none")) throw new IllegalArgumentException(value);
-                    boolean visible = value.equals("solid");
-                    patch = edge -> edge.visible = visible;
+                    if (!value.matches("solid|hidden|none|dotted|dashed")) throw new IllegalArgumentException(value);
+                    boolean visible = !value.equals("none") && !value.equals("hidden");
+                    patch = edge -> { edge.visible=visible; edge.pattern=value; };
                     break;
                 default: throw new IllegalArgumentException(key);
             }

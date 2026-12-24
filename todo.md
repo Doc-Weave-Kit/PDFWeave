@@ -124,3 +124,5 @@ Shared design lessons are reusable immutable table/style policies, explicit prec
 - Text flow: support zero-width break opportunities across rich spans U+200B is optional and invisible. Existing CJK punctuation, wrapping, ellipsis, shrink and widow/orphan paths remain. No hyphenation, shaping or bidi engine.
 
 - Acceptance: render comparison panels and verify grouped reports in Poppler and MuPDF PanelReport creates 8 comparison pages and a 12-page report. tools/check_components.py verifies 70 ordered records, subtotal sum, TOC, links, code text and rendering. 2492 checks with pinned fonts on Java 8 and 21.
+
+- Borders: apply typed dash patterns to shared cells and rounded outlines Additional checks cover custom lexical themes, bottom-only corners and multiline comment state across repeated Card titles.

@@ -55,7 +55,7 @@ final class Panel {
         for (int i=0;i<4;i++) {
             Stroke stroke=s.edge[i];
             if (stroke!=null && stroke.visible && stroke.color!=null && stroke.width>0)
-                c.shape(path(x,y,w,h,r,i),null,stroke.color,stroke.width,null);
+                c.shape(path(x,y,w,h,r,i),null,stroke.color,stroke.width,stroke.dashes());
         }
     }
 }

@@ -73,6 +73,12 @@ public final class PdfStyle {
     public PdfStyle shadow(Shadow value) { return property("shadow",s->s.shadow=value); }
     public PdfStyle shadow(Consumer<Shadow.Builder> config) { return shadow(Shadow.of(config)); }
     public PdfStyle noShadow() { return shadow((Shadow)null); }
+    public enum BorderStyle { NONE, SOLID, DASHED, DOTTED }
+    public PdfStyle border(Blocks.Side side,double width,String color,BorderStyle pattern) {
+        String value=Blocks.positive(width)+" "+pattern.name().toLowerCase(Locale.ROOT)+" "+color;
+        return set("border-"+side.name().toLowerCase(Locale.ROOT),value);
+    }
+
     public PdfStyle firstLineIndent(double value) { return set("first-line-indent", Double.toString(value)); }
     public PdfStyle hangingIndent(double value) { return set("hanging-indent", Double.toString(value)); }
     public PdfStyle letterSpacing(double value) { return set("letter-spacing", Double.toString(value)); }

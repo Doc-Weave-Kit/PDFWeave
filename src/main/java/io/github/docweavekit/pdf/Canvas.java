@@ -117,6 +117,7 @@ final class Canvas {
         if (fill != null) ops.append(rgb(fill) + " rg\n");
         if (outline != null) {
             ops.append(rgb(outline) + " RG " + n(width) + " w 1 j\n");
+            if (dash!=null && dash.length>0 && dash[0]==0) ops.append("1 J ");
             if (dash != null && dash.length == 2)
                 ops.append("[" + n(dash[0]) + " " + n(dash[1]) + "] 0 d\n");
         }
@@ -189,8 +190,14 @@ final class Canvas {
         for (int i = 0; i < 4; i++) {
             Stroke stroke = s.edge[i];
             if (stroke != null && stroke.visible && stroke.color != null && stroke.width > 0)
-                line(stroke.color, stroke.width, xp[i], yp[i], xp[i + 1], yp[i + 1]);
+                edge(stroke,xp[i],yp[i],xp[i+1],yp[i+1]);
         }
+    }
+
+    void edge(Stroke stroke,double x,double y,double xx,double yy) {
+        double[] dash=stroke.dashes();
+        if (dash==null) line(stroke.color,stroke.width,x,y,xx,yy);
+        else shape(new Line2D.Double(x,y,xx,yy),null,stroke.color,stroke.width,dash);
     }
 
     void line(Color color, double width, double x, double y, double xx, double yy) {

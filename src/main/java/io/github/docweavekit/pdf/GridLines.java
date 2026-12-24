@@ -58,8 +58,8 @@ final class GridLines {
                 }
                 if (best!=null) {
                     double a=prev/1000d,b=end/1000d;
-                    if (vertical) c.line(best.color,best.width,pos,a,pos,b);
-                    else c.line(best.color,best.width,a,pos,b,pos);
+                    if (vertical) c.edge(best,pos,a,pos,b);
+                    else c.edge(best,a,pos,b,pos);
                 }
                 prev=end;
             }

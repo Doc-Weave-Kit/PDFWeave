@@ -193,6 +193,18 @@ final class RoadmapChecks {
         } catch (IllegalArgumentException expected) {
             check(expected.getMessage().contains("Gaussian mask"),"bounded gray buffer");
         }
+        String edges=pages(page(65,table(1).layout(TableLayout.GRID).row("A").row("B")
+                .cellStyle(ctx->PdfStyle.style().border(Side.BOTTOM,.7,"red",PdfStyle.BorderStyle.DASHED))
+                .radiusBottom(5))).get(0);
+        check(edges.contains("[2.800 1.400] 0 d"),"shared edge dash");
+        String extensions=pages(page(100,code("ledger 123").lexer(()->Lexer.of(Language.PLAIN,"ledger"))
+                .theme(CodeTheme.GITHUB_LIGHT.token(Lexer.Kind.KEYWORD,PdfStyle.style().color("red"))))).get(0);
+        check(extensions.contains("1 0 0 rg"),"custom lexical palette");
+        result=pages(page(60,card(code("/* init\nstill a comment\nend */\nreturn 0;").language(Language.JAVA))
+                .macos().title("More.java").repeatHeader().allowSplit()));
+        check(result.size()==2 && result.get(1).contains(encoded("end */")) && result.get(1).contains(encoded("More.java")),
+                "multiline lexer across window pages");
+
         // next
     }
 }
