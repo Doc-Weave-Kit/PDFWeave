@@ -37,6 +37,14 @@ final class RoadmapChecks {
             check(grid.contains(encoded("AB")) && grid.contains(" l S"),"merged grid "+policy);
             if (policy==TableLayout.GRID) check(grid.split(" l S").length-1==10,"collapsed edges");
         }
+        List<Integer> counts=new ArrayList<>();
+        result=pages(page(90,table(1).header("Group").row("one").row("two").row("three")
+                .breakBefore(3).continuation(text("more")).pageFooter(15,rows->{
+                    counts.add(rows.size());
+                    return text("items "+rows.size());
+                })));
+        check(counts.equals(Arrays.asList(2,1)) && result.size()==2 &&
+                result.get(1).contains(encoded("more")),"single-count page subtotals");
         // next
     }
 }

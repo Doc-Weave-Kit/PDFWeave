@@ -175,6 +175,33 @@ public final class Table extends Block<Table> {
     private final List<Cell[]> headers = new ArrayList<>();
     private final List<Iterable<Cell[]>> sources = new ArrayList<>();
     private boolean repeat = true;
+    private double reserve;
+    private Function<List<Cell[]>,Component> subtotal;
+    private Component continuation;
+    private final Set<Long> breaks=new HashSet<>();
+
+    /** One-based body rows. Rowspan groups are indivisible. */
+    public Table breakBefore(long row) {
+        if (row<1) throw new IllegalArgumentException("Expected a positive row");
+        breaks.add(row);
+        return this;
+    }
+    public Table continuation(Component label) {
+        continuation=Objects.requireNonNull(label);
+        return this;
+    }
+    public Table pageFooter(double height,Function<List<Cell[]>,Component> factory) {
+        reserve=positive(height);
+        subtotal=Objects.requireNonNull(factory);
+        return this;
+    }
+    private Box summary(PdfWeave pdf,Style s,double width,List<Cell[]> rows) {
+        Component value=subtotal.apply(Collections.unmodifiableList(rows));
+        Box b=value==null ? Box.HIDDEN : pdf.render(value).measure(pdf,s,width);
+        if (b.h>reserve+.001) throw new IllegalArgumentException("Table page footer exceeds reserved height");
+        return new Box(reserve,b.paint);
+    }
+
     private int firstRows, lastRows, footerRows;
 
     public Table minRowsOnFirstPage(int count) { firstRows=minimum(count); return this; }
@@ -263,7 +290,13 @@ public final class Table extends Block<Table> {
         Rows(Iterator<Cell[]> input) { this(input,"body"); }
         Rows(Iterator<Cell[]> input,String section) { this.input=input; this.section=section; }
         public boolean hasNext() { return input.hasNext(); }
-        public Cell[] next() { number++; return input.next(); }
+        List<Cell[]> capture;
+        public Cell[] next() {
+            number++;
+            Cell[] value=input.next();
+            if (capture!=null) capture.add(value.clone());
+            return value;
+        }
     }
 
     // Each section has a separate iterator so a rowspan cannot consume a summary row.
@@ -321,7 +354,8 @@ public final class Table extends Block<Table> {
         double[] x = gridOffsets(w);
         all.add(head(pdf, s, x));
         Sections it = new Sections(pdf);
-        double height = all.get(0).h;
+        if (subtotal!=null) it.data.capture=new ArrayList<>();
+        double height = all.get(0).h+reserve;
         while (it.hasNext()) {
             Box group = group(pdf,s,x,it.next(x.length-1),false);
             height += group.h;
@@ -330,6 +364,7 @@ public final class Table extends Block<Table> {
                         + " pt, available at most " + PdfOutput.n(pdf.atomicLimit) + " pt");
             all.add(group);
         }
+        if (subtotal!=null && it.hasData) all.add(summary(pdf,s,w,it.data.capture));
         return rowsBox(all);
     }
 
@@ -370,6 +405,12 @@ public final class Table extends Block<Table> {
             h += b.h;
         }
 
+        List<Cell[]> accepted;
+        void complete(PdfWeave pdf) {
+            if (accepted==null) return;
+            Function<double[],Box> footer=x->summary(pdf,style,x[x.length-1],accepted);
+            add(footer.apply(x),footer);
+        }
         Box box() {
             Box b = rowsBox(boxes).wrap(style,w).shift(center ? (available-w)/2 : 0,0);
             if (movable) b.resize = width -> {
@@ -387,6 +428,7 @@ public final class Table extends Block<Table> {
     private final class Pending {
         final Function<double[],Box> layout;
         final long number, count;
+        final List<Cell[]> captured;
         Box box;
         double width;
 
@@ -394,10 +436,15 @@ public final class Table extends Block<Table> {
             number=it.data.number+it.summary.number+1;
             Rows rows=it.next(part.x.length-1);
             long start=rows.number;
+            captured=subtotal!=null && rows==it.data ? new ArrayList<>() : null;
+            rows.capture=captured;
             layout=movable(f,s,rows);
             box=layout.apply(part.x);
             width=part.w;
+            rows.capture=null;
             count=rows==it.data ? rows.number-start : 0;
+            if (!breaks.isEmpty()) for (long i=start+2;i<=start+count;i++)
+                if (breaks.contains(i)) throw rowError(f.pdf,rows,"break inside rowspan group");
         }
         Box at(Part part) {
             if (part.w!=width) {
@@ -420,6 +467,7 @@ public final class Table extends Block<Table> {
         part.add(header,title);
         Sections it = new Sections(f.pdf);
         boolean hasRow=false, first=true, relaxed=false;
+        double footerHeight=it.hasData ? reserve : 0;
         int tail=Math.max(lastRows,footers.isEmpty() ? 0 : footerRows);
         Deque<Pending> window=new ArrayDeque<>();
         long buffered=0, placed=0;
@@ -443,17 +491,22 @@ public final class Table extends Block<Table> {
                     if (!trailing && n>=firstRows) break;
                 }
             }
-            boolean overflow=s.height(part.h+b.h)>f.remaining()+.001;
-            boolean move=s.height(part.h+planned)>f.remaining()+.001 && !relaxed &&
+            boolean forced=hasRow && next.count>0 && breaks.contains(next.number);
+            boolean overflow=s.height(part.h+b.h+footerHeight)>f.remaining()+.001;
+            boolean move=s.height(part.h+planned+footerHeight)>f.remaining()+.001 && !relaxed &&
                     (hasRow && placed>=firstRows || !hasRow && f.canAdvance());
             if (avoid && hasRow && overflow && !f.variable && f.canAdvance() && part.firstAttempt) {
                 part.firstAttempt=false;
                 f.next(s.height(part.h+b.h),", avoidBreak");
-                overflow=s.height(part.h+b.h)>f.remaining()+.001;
+                overflow=s.height(part.h+b.h+footerHeight)>f.remaining()+.001;
                 move=false;
             }
-            if (overflow || move) {
-                if (hasRow) f.add(part.box());
+            if (overflow || move || forced) {
+                if (hasRow) {
+                    if (footerHeight>0 && part.accepted==null) part.accepted=Collections.emptyList();
+                    part.complete(f.pdf);
+                    f.add(part.box());
+                }
                 boolean show=!hasRow || repeat;
                 double reserved=show ? header.h : 0;
                 String detail=", row "+next.number+", header "+PdfOutput.n(reserved)+" pt";
@@ -463,12 +516,20 @@ public final class Table extends Block<Table> {
                 double oldWidth=part.w;
                 part=new Part(s,f.width,movable);
                 if (show && oldWidth!=part.w) header=title.apply(part.x);
+                if (hasRow && continuation!=null) {
+                    Function<double[],Box> label=x->f.pdf.render(continuation).measure(f.pdf,s,x[x.length-1]);
+                    part.add(label.apply(part.x),label);
+                }
                 if (show) part.add(header,title);
                 b=next.at(part);
-                double required=s.height(part.h+b.h);
+                double required=s.height(part.h+b.h+footerHeight);
                 if (required>f.remaining()+.001) throw f.exceeds(required,detail);
                 // On an empty page the minimum is best effort. Always place one whole group.
                 relaxed=trailing;
+            }
+            if (next.captured!=null) {
+                if (part.accepted==null) part.accepted=new ArrayList<>();
+                part.accepted.addAll(next.captured);
             }
             part.add(b,next.layout);
             first=false;
@@ -483,6 +544,8 @@ public final class Table extends Block<Table> {
             part = new Part(s,f.width,movable);
             part.add(oldWidth == part.w ? header : title.apply(part.x),title);
         }
+        if (footerHeight>0 && part.accepted==null) part.accepted=Collections.emptyList();
+        part.complete(f.pdf);
         f.add(part.box());
     }
 
