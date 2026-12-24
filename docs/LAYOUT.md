@@ -107,3 +107,145 @@ Choose `Area.PAGE` for the sheet, `Area.MARGIN` for the inside of the margins, o
 | Uniformly shrink content | `.maxHeight(100).shrinkToFit(.75)` fails if more than 25% reduction is needed |
 
 **Migration** Set CLIP explicitly for older code that relied on implicit cropping. Both fixedHeight and maxHeight make a block atomic.
+
+## 2. Pictures, SVG and covers
+
+### Choose the frame before choosing a fit
+
+The source size is measured in bitmap pixels or SVG viewport units. The frame occupies space in layout. The fitted artwork may be larger than the frame, in which case the excess is clipped. A normal picture defaults to the available width with proportional height. Specify one dimension or `scale` for proportional sizing. For a fixed photo slot, specify both dimensions and a fit mode.
+
+```java
+Path photo = Paths.get("photo.png");
+Path logo = Paths.get("logo.svg");
+pdf.page(Page.auto(420).margin(24).add(
+    image(photo).width("45mm"),
+    image(photo).height(64),
+    svg(logo).scale(.5),
+    image(photo).size(240,120).contain(),
+    image(photo).size(240,120).cover().position(.5,0)
+));
+pdf.page(Page.a4().fullBleed()
+    .cover(image(photo).position(.75,.25), Fit.COVER)
+    .at(Area.PAGE, Position.BOTTOM_LEFT, text("Field notes")).offset(30,-30));
+```
+
+### Read page 2 of the sample
+
+The 160 × 80 source fits a 180 × 136 frame. Width scale is 1.125 and height scale is 1.7. The table uses centered alignment unless noted. Pale gray is exposed frame background.
+
+| Mode | Drawn size | Result and use |
+| --- | --- | --- |
+| `contain()` | 180 × 90 | 23 pt above and below. Good for charts, logos and screenshots |
+| `cover()` | 272 × 136 | Crop 46 pt on each side. Good for photos and backgrounds |
+| `fitWidth()` | 180 × 90 | Match width. Taller sources can crop vertically |
+| `fitHeight()` | 272 × 136 | Match height. Narrower sources can leave side space |
+| `fit(Fit.NONE)` | 160 × 80 | Original dimensions. Larger sources may be cropped |
+| `scaleDown()` | 160 × 80 | Keep small artwork unchanged and use CONTAIN to shrink large sources |
+| `fit(Fit.FILL)` | 180 × 136 | Independent horizontal and vertical scale. Circles become ovals |
+| `cover().position(1,.5)` | 272 × 136 | Preserve the right edge and crop 92 pt from the left |
+
+For this aspect ratio, fitWidth matches contain and fitHeight matches cover. Portrait sources may reverse those relationships. For compatibility `size(w,h)` alone stretches the image. Calling `width` or `height` replaces the earlier size. A frame wider than its parent shrinks proportionally.
+
+### Cropping, positioning and reuse
+
+```java
+Path asset = Paths.get("brand.svg");
+Picture first = pdf.picture("brand", () -> svg(asset))
+    .size(170, 90).contain();
+Picture second = pdf.picture("brand", () -> svg(asset))
+    .size(170, 90).cover().position(1, .5);
+pdf.page(Page.auto(420).margin(24).add(columns(12, first, second)));
+```
+
+- `position(x,y)` takes two fractions in [0,1]. The top-left displacement is `(frame width - drawn width) × x` and `(frame height - drawn height) × y`. Cropping gives negative offsets and spare space gives positive offsets. It does not detect faces or subjects. `offset` adds a paint translation without changing layout.
+- `scale(.5)` halves the intrinsic or single requested size within parent width. With a frame, scale applies after fitting. Using size and scale alone starts from CONTAIN. `svg(asset).rasterize(3)` changes sampling density for bitmap output, independently of display size.
+- `pdf.picture` loads one source per key per document and returns independent unstyled views. Use different keys for different assets. This is useful for recurring table icons.
+- `Page.cover` uses the entire sheet as its frame and defaults to centered COVER. An explicit Fit argument takes precedence. A background contributes no body height and preserves headers and footers. Choose a fixed page for a background-only cover. An ordinary image participates in body pagination.
+
+## 3. Tables
+
+### Choose a column model
+
+| Requirement | Expression | Calculation |
+| --- | --- | --- |
+| Relative weights | `table(2,1,1)` | 50%, 25%, 25% of inner width |
+| Fixed plus flexible | `table(fixed(80),percent(25),auto())` | 80, 100 and 220 at an inner width of 400 |
+| Percentage only | `table(percent(60),percent(40))` | Must total 100% without fixed or auto columns |
+| Fixed columns | `table(fixed(100),fixed(180)).center()` | Natural inner width 280, centered in its parent |
+| Typed records | `table(column(...), column(...)).rows(records)` | Getters, conditional styles and custom renderers |
+
+Size the outer table with `width(300)`, `width("120mm")`, `width("90%")` or `widthPercent(90)`. Subtract horizontal block margins and padding to get the grid width. Each cell then subtracts its own `cellPadding`. In the next example 84% of a 500 pt container is 420 pt. Horizontal padding of 10 pt per side leaves a 400 pt grid.
+
+```java
+Table summary = table(fixed(80), percent(25), auto())
+    .width("84%").center().padding(0,10).cellPadding(5,8)
+    .header(cell("Team").rowspan(2), cell("Requests").colspan(2))
+    .header("Closed", "Open")
+    .row(cell("West").rowspan(2), cell("36"), cell("4"))
+    .row("21", "2")
+    .footer(cell("Total").colspan(2), cell("63"))
+    .headerStyle(style().background("#123448").color("white").bold())
+    .columnStyle(style().right(),1,2);
+pdf.page(Page.fixed(548,360).margin(24).add(summary));
+```
+
+`auto()` takes the remainder without scanning data. Only one column may be auto. Without one the widths must fit exactly. For example, `fixed(100),percent(50)` implies a natural inner width of 200. Forcing an inner width of 300 would account for only 250 and fails. A table's percentage uses the parent, while column percentages use the inner grid.
+
+### Spans, styles and mapping
+
+Team occupies two header rows, so the second header supplies two cells. The row below West also supplies only two cells. Omit occupied positions without passing placeholders. Overlapping rowspans form an indivisible group. A span cannot cross between header, data and summary sections. Each physical row must cover the grid exactly without overlap.
+
+The next example runs with a Java 8 list of integers. Pages 3 and 4 of the report use the same approach for 15 rows.
+
+```java
+List<Integer> values = Arrays.asList(12, -3, 7);
+Table ledger = table(
+    column("Change", (Integer n) -> n).width(92).right()
+        .format("#,##0").styleIf(n -> n < 0, style().color("#B8481F").bold()),
+    column("Review", (Integer n) -> n).auto()
+        .render(n -> n < 0 ? text("Check") : rich().wingdings(1,0xD8).add(" Accepted")))
+    .rows(values)
+    .cellPadding(5,8).alternateBackground("#EBF4F5")
+    .repeatHeader(true).empty(text("No records").center())
+    .footer("16", "Net change")
+    .minRowsOnFirstPage(3).minRowsOnLastPage(2).keepFooterWithRows(2);
+
+pdf.page(Page.a4().add(ensureSpace(110), text("Adjustments").keepWithNext(), ledger));
+```
+
+- A getter supplies the raw value for conditional styles. Numeric formatting uses DecimalFormat with ROOT symbols. A custom renderer takes precedence. Null produces an empty cell and skips conditions and renderers. Format 0.88 with `format("0%")` to display 88%.
+- Apply `columnStyle(style,1,2)` to multiple zero-based physical columns. A merged cell uses its starting column. Common precedence is theme, section defaults, alternate shading, columns, then individual cells. Explicit nested text styles can override inherited settings.
+- Use an `Iterable` or manual `.rows(records, r -> cells(...))`. Put streaming tables directly in `Page.add` or `flow` on fixed pages. The caller closes the source after `pdf.page` returns. Avoid sharing a one-shot iterator across reports.
+
+### Page boundaries and conflicts
+
+| Method | Behavior |
+| --- | --- |
+| `repeatHeader(true)` | Default. Repeat the entire header with a group that fits |
+| `minRowsOnFirstPage(3)` | Move the start if only two rows fit here and a break is possible |
+| `minRowsOnLastPage(2)` | Look ahead to avoid an isolated final row |
+| `keepFooterWithRows(2)` | Try to keep the summary and two data rows together when a footer exists |
+| `empty(component)` | Retain headers, show one spanning message, omit the summary |
+
+All three row counts concern physical data rows only. Zero disables a rule and negative values fail. The larger tail requirement wins when both apply. The input advances once. Lookahead may extend to the end of an entire rowspan group. Large minima cause more records to be read before placement. When constraints conflict with available height, preserve whole groups and make progress. A group that cannot fit on an empty page with its required header still raises an error.
+
+### Diagnose a layout
+
+Before the first page call `pdf.debug(true).debugLayout(Paths.get("layout.json"))`. Give tables an identifier such as `.id("teams")`. Inspect physical page numbers, break reasons, dimensions and cell indices. For width errors check parent insets and fixed column totals. For height errors check pictures, rowspan groups and repeated headers. Avoid enclosing large paginated tables in stack, fixedHeight or keepTogether.
+
+## 4. Wingdings slots and on-demand embedding
+
+[SymbolReport.java](../src/test/java/io/github/docweavekit/pdf/SymbolReport.java) compares five right-pointing symbols. The split arrowhead is set 1, hex 0xD8, decimal 216, Unicode U+2B9A. For an arrow with a shaft and a shaded lower edge use set 3 slot 0x5B. For the upper edge use 0x5D.
+
+```java
+pdf.page(Page.auto(360).add(
+    Wingdings.rightArrow().style(style().size(24).color("#087775")),
+    rich().add("Pending  ").wingdings(1, 0xD8).add("  Approved"),
+    Wingdings.symbol(3, 0x5B),
+    text(Wingdings.code(0x52)).style(style().font("Wingdings 2"))
+));
+```
+
+Three built-in compatible fonts use Noto glyphs and differ visually from Microsoft originals. The JAR includes [source and license information](../src/main/resources/pdfweave/NOTICE.txt). Loading is lazy. Only faces used in painting are embedded, each as a full TrueType face. Choose sets 1, 2 or 3 with legacy slots or 0xF000 plus the slot. Undefined positions may raise a missing-glyph error.
+
+If licensed for your deployment and document embedding, call `pdf.wingdings(Paths.get("private-fonts"))` before using any symbols. Supply `wingding.ttf`, `wingdng2.ttf` and `wingdng3.ttf` as needed. Explicit directories fail if a requested file is absent. A licensed private classpath may also supply those names under `/pdfweave/`. Keep proprietary originals out of the public repository.

@@ -1,6 +1,6 @@
 # PdfWeave API 参考
 
-[中文首页](../README.zh-CN.md) · [English](API.md) · [AI 指南](AI-GUIDE.zh-CN.md)
+[中文首页](../README.zh-CN.md) · [English](API.md) · [AI 指南](AI-GUIDE.zh-CN.md) · [布局、图片裁剪与表格分页实战](LAYOUT.zh-CN.md)
 
 [文档](#文档) · [组件](#组件) · [页面](#页面) · [富文本](#富文本) · [分叉树](#分叉树) · [表格](#表格) · [Theme](#theme) · [字体](#字体) · [图片](#图片) · [SVG](#svg) · [附件](#附件) · [流式输出](#流式输出)
 
@@ -12,6 +12,20 @@ import static io.github.docweavekit.pdf.Blocks.*;
 import static io.github.docweavekit.pdf.Blocks.Side.*;
 import java.nio.file.*;
 ```
+
+## 布局控制入口
+
+[布局、图片裁剪与表格分页实战](LAYOUT.zh-CN.md) 详细说明以下方法，附四页实例和符号编号。
+
+| 场景 | 接口 |
+| --- | --- |
+| 外边距 | `margin(t,r,b,l), marginX(v), marginY(v), marginTop/Right/Bottom/Left` |
+| 动态排列 | `wrap(...), grid(n,...), colSpan(n), rowGap(v), columnGap(v), spacer(weight)` |
+| 分页 | `ensureSpace(v), flow(...).pageDecoration(PageDecoration.CONTINUOUS)` |
+| 表格 | `minRowsOnFirstPage(n), minRowsOnLastPage(n), keepFooterWithRows(n)` |
+| 定位 | `Page.at(Area.BODY, Position.BOTTOM_LEFT, block), overlay(base, center(block))` |
+| 自适应 | `responsive(ctx -> ctx.width() > 400 ? wide : narrow)` |
+| 符号 | `Wingdings.rightArrow(), Wingdings.symbol(set,slot), rich().wingdings(set,slot)` |
 
 ## 横向布局与排版诊断
 
@@ -29,8 +43,8 @@ row(
 
 - `row(...)` 或 `row(gap, ...)` 按一行整体排版。未指定宽度的文字优先使用自然宽度，空间不足时可收窄换行。指定宽度的图片和画布预留对应宽度。其他未分配的项共享剩余空间。`columns` 保持原有的等分或权重分配。
 - 子组件用 `.basis(fixed(60))`、`.basis(percent(25))` 或 `.flex(2)`。文字可用 `.width(60)` 或 `.width("25%")` 指定横向槽位。先扣间距再算百分比，弹性项按权重共享剩余空间。无法满足宽度约束时抛出布局异常。
-- `alignItems` 支持 `AlignItems.START`、`CENTER`、`END`。弹性宽度分配后还有空余时，可设 `justifyContent(JustifyContent.SPACE_BETWEEN)`，也支持 `START`、`CENTER`、`END`、`SPACE_AROUND`。
-- `minWidth`、`maxWidth`、`minHeight` 限制外框尺寸，单位为磅。`fixedHeight` 和 `maxHeight` 会整体测量，裁掉超出高度的内容及对应链接区域。需要跨页时保留普通流式排版。约束冲突会报错。
+- `alignItems` 支持 `AlignItems.START`、`CENTER`、`END`、`BASELINE` 和 `STRETCH`。弹性宽度分配后还有空余时，可设 `justifyContent(JustifyContent.SPACE_BETWEEN)`，也支持 `START`、`CENTER`、`END`、`SPACE_AROUND`。
+- `minWidth`、`maxWidth`、`minHeight` 限制外框尺寸，单位为磅。`fixedHeight` 和 `maxHeight` 会整体测量，超出默认报错。显式选择 `overflow(Overflow.CLIP)` 裁剪，文本可选 ELLIPSIS，等比缩小使用 `shrinkToFit(.75)`。需要跨页时保留普通流式排版。约束冲突会报错。
 - 迁移时注意隐藏项不再占用纵向间距或列表编号，显式 `space(0)` 仍占位。fragment 改变颜色时保留父容器的间距，需要零间距时用 `flow(0, ...)`。富文本跨样式断词时考虑完整单词，在宽度允许时避免常见中文标点出现在错误的行首或行末。设置 keepWithNext 的文本可移出末尾几行与下一块同页。
 
 ### 文字排版

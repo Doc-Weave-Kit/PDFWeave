@@ -1,6 +1,6 @@
 # PdfWeave AI 开发指南
 
-[中文首页](../README.zh-CN.md) · [English](AI-GUIDE.md) · [API 参考](API.zh-CN.md)
+[中文首页](../README.zh-CN.md) · [English](AI-GUIDE.md) · [API 参考](API.zh-CN.md) · [布局、图片裁剪与表格分页实战](LAYOUT.zh-CN.md)
 
 ## 生成报表
 
@@ -87,4 +87,8 @@ row(
 
 标签按文字自然宽度排列时用 `row`，等分或按权重分栏时用 `columns`。两者都支持固定宽度、百分比、弹性分配、对齐与间距。[ReportOptions.java](../src/test/java/io/github/docweavekit/pdf/ReportOptions.java) 生成正式 PDF、带辅助线的调试 PDF 和独立的布局 JSON，并演示数字条件样式、表尾汇总和省略号。
 
-发布前运行[视觉回归](../tools/README.md)。权重分栏用 columns，自然宽度标签和弹性项用 row。不要重复读取游标。摘要用 maxLines，确认需要裁剪时再设 fixedHeight。检查空数据下的汇总行。
+发布前运行[视觉回归](../tools/README.md)。权重分栏用 columns，自然宽度标签和弹性项用 row。不要重复读取游标。摘要用 maxLines，高度溢出默认报错，显式裁剪用 `.overflow(Overflow.CLIP)`。检查空数据下的汇总行。
+
+## 布局验证
+
+用 LayoutGuideReport 检查 Wrap、Grid、弹性约束、图片裁剪和末页行数。用 SymbolReport 检查三套兼容字体，保留 src/main/resources 里的许可与映射。手工运行 javac 时也要把资源复制到类路径。跨页宽度变化时，responsive 工厂必须可重复调用。

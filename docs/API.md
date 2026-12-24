@@ -1,6 +1,6 @@
 # PdfWeave API reference
 
-[Home](../README.md) · [简体中文](API.zh-CN.md) · [AI guide](AI-GUIDE.md)
+[Home](../README.md) · [简体中文](API.zh-CN.md) · [AI guide](AI-GUIDE.md) · [Layout, image fitting and table pagination](LAYOUT.md)
 
 [Document](#document) · [Components](#components) · [Pages](#pages) · [Text and links](#text-and-links) · [Trees](#trees) · [Tables](#tables) · [Theme](#theme) · [Fonts](#fonts) · [Images](#images) · [SVG](#svg) · [Attachments](#attachments) · [Streaming](#streaming)
 
@@ -12,6 +12,20 @@ import static io.github.docweavekit.pdf.Blocks.*;
 import static io.github.docweavekit.pdf.Blocks.Side.*;
 import java.nio.file.*;
 ```
+
+## Layout controls
+
+[Layout, image fitting and table pagination](LAYOUT.md) explains these methods with a four-page example and symbol codes.
+
+| Goal | API |
+| --- | --- |
+| Outer spacing | `margin(t,r,b,l), marginX(v), marginY(v), marginTop/Right/Bottom/Left` |
+| Dynamic layout | `wrap(...), grid(n,...), colSpan(n), rowGap(v), columnGap(v), spacer(weight)` |
+| Page breaks | `ensureSpace(v), flow(...).pageDecoration(PageDecoration.CONTINUOUS)` |
+| Tables | `minRowsOnFirstPage(n), minRowsOnLastPage(n), keepFooterWithRows(n)` |
+| Positioning | `Page.at(Area.BODY, Position.BOTTOM_LEFT, block), overlay(base, center(block))` |
+| Responsive | `responsive(ctx -> ctx.width() > 400 ? wide : narrow)` |
+| Symbols | `Wingdings.rightArrow(), Wingdings.symbol(set,slot), rich().wingdings(set,slot)` |
 
 ## Rows and report diagnostics
 
@@ -29,8 +43,8 @@ Use `row` for natural-width labels and `columns` for equally sized or weighted c
 
 - `row(...)` or `row(gap, ...)` lays out one atomic horizontal line. Unsized text starts at its natural width and can shrink to wrap. Pictures and canvases with a specified width reserve that width. Other unassigned slots share the remainder. `columns` keeps its original equal or weighted defaults.
 - Use `.basis(fixed(60))`, `.basis(percent(25))` or `.flex(2)` on a child. Text also accepts `.width(60)` or `.width("25%")` for its horizontal slot. Percentages use the width after subtracting gaps. Flexible slots divide the remaining space by weight. Unsatisfiable widths raise a layout error.
-- `alignItems` accepts `AlignItems.START`, `CENTER` or `END`. For spare width use `justifyContent(JustifyContent.SPACE_BETWEEN)`. Other choices are `START`, `CENTER`, `END` and `SPACE_AROUND`. Flex allocation precedes justification.
-- `minWidth`, `maxWidth` and `minHeight` constrain the outer box in points. `fixedHeight` and `maxHeight` opt into atomic measurement and clip excess content and link rectangles. Use ordinary flow for pagination. Conflicting constraints fail.
+- `alignItems` accepts `AlignItems.START`, `CENTER`, `END`, `BASELINE` or `STRETCH`. For spare width use `justifyContent(JustifyContent.SPACE_BETWEEN)`. Other choices are `START`, `CENTER`, `END` and `SPACE_AROUND`. Flex allocation precedes justification.
+- `minWidth`, `maxWidth` and `minHeight` constrain the outer box in points. `fixedHeight` and `maxHeight` opt into atomic measurement. Height overflow fails by default. Choose `overflow(Overflow.CLIP)` for clipping, ELLIPSIS for text or `shrinkToFit(.75)` for scaling. Use ordinary flow for pagination. Conflicting constraints fail.
 - Migration: hidden children no longer create stack gaps or list markers. An explicit `space(0)` still counts. Cosmetic fragment styles preserve parent spacing. Wrap a fragment in `flow(0, ...)` for zero gaps. Text wrap now considers adjacent spans, avoids common CJK punctuation breaks where possible and can move the last lines of a kept block to the following page.
 
 ### Typography

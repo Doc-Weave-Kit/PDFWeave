@@ -1,6 +1,6 @@
 # AI guide for PdfWeave
 
-[Home](../README.md) · [简体中文](AI-GUIDE.zh-CN.md) · [API reference](API.md)
+[Home](../README.md) · [简体中文](AI-GUIDE.zh-CN.md) · [API reference](API.md) · [Layout, image fitting and table pagination](LAYOUT.md)
 
 ## Generate a report
 
@@ -87,4 +87,8 @@ row(
 
 Use `row` for natural-width labels and `columns` for equally sized or weighted columns. Both accept fixed and percentage slots, flexible widths, alignment and explicit gaps. [ReportOptions.java](../src/test/java/io/github/docweavekit/pdf/ReportOptions.java) generates a regular PDF, a PDF with layout guides and a separate JSON trace. It also demonstrates conditional number formatting, a table footer and ellipsis.
 
-Before release, run [visual checks](../tools/README.md). Keep columns for weighted grids, use row for labels and flex items. Avoid collecting a cursor twice. Use maxLines for summaries and fixedHeight only for intentional clipping. Check footer placement with empty input.
+Before release, run [visual checks](../tools/README.md). Keep columns for weighted grids, use row for labels and flex items. Avoid collecting a cursor twice. Use maxLines for summaries and explicitly request `.overflow(Overflow.CLIP)` for intentional clipping. Check footer placement with empty input.
+
+## Layout verification
+
+Run LayoutGuideReport for Wrap, Grid, flex constraints, fitting and table tails. Run SymbolReport for all three compatible symbol sets. Preserve resource licenses and mappings. For manual javac builds, copy src/main/resources to the runtime classpath. Responsive factories must tolerate a new call at a changed width.

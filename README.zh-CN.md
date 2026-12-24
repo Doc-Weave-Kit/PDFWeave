@@ -1,10 +1,23 @@
 # PdfWeave
 
-[English](README.md) · [中文 API](docs/API.zh-CN.md) · [中文 AI 指南](docs/AI-GUIDE.zh-CN.md) · [六页完整报表](examples/output/annual-report.pdf)
+[English](README.md) · [中文 API](docs/API.zh-CN.md) · [中文 AI 指南](docs/AI-GUIDE.zh-CN.md) · [六页完整报表](examples/output/annual-report.pdf) · [布局、图片裁剪与表格分页实战](docs/LAYOUT.zh-CN.md)
 
 用 Java 组件生成 PDF 1.7。目标版本为 Java 8，生产代码和测试代码都只使用 JDK。所有布局都写在 Java 中，可复用样式由不可变的 Java 主题提供。一个文档里能混用不同宽度的固定页和自适应高度页。
 
 [![报表第二页，双栏汇总与月度趋势](examples/overview.png)](examples/output/annual-report.pdf)
+
+## 布局和符号速查
+
+[布局、图片裁剪与表格分页实战](docs/LAYOUT.zh-CN.md) 包含 8 个实测代码片段。运行 `mvn test` 后打开 `target/examples/layout-guide.pdf`，逐页查看卡片、图片和表格。右箭头对照见 `target/examples/symbols.pdf`。
+
+```java
+pdf.page(Page.a4().add(
+    rich().add("Pending  ").wingdings(1, 0xD8).add("  Approved"),
+    Wingdings.rightArrow().style(PdfStyle.style().size(22).color("#087775"))
+));
+```
+
+三套内置兼容字体采用 Noto 字形，按需嵌入。使用自己获授权的原版字体时，在绘制前调用 `pdf.wingdings(directory)`。**迁移注意** 高度超限默认报错，保留旧裁剪行为请加 `.overflow(Overflow.CLIP)`。
 
 ## 全局页面设置与图片裁剪
 

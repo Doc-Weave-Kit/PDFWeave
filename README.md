@@ -1,10 +1,23 @@
 # PdfWeave
 
-[简体中文](README.zh-CN.md) · [API reference](docs/API.md) · [AI guide](docs/AI-GUIDE.md) · [Six-page report](examples/output/annual-report.pdf)
+[简体中文](README.zh-CN.md) · [API reference](docs/API.md) · [AI guide](docs/AI-GUIDE.md) · [Six-page report](examples/output/annual-report.pdf) · [Layout, image fitting and table pagination](docs/LAYOUT.md)
 
 Create PDF 1.7 reports from Java components, with a Java 8 API target and **no third-party library dependencies**. Combine a fixed cover, a content-sized dashboard and a paginated ledger in one output stream. Layout lives in Java. Immutable Java themes supply reusable defaults.
 
 [![Page two of the example, showing two metrics and the monthly trend](examples/overview.png)](examples/output/annual-report.pdf)
+
+## Layout and symbols
+
+[Layout, image fitting and table pagination](docs/LAYOUT.md) includes eight tested snippets. Run `mvn test` and open `target/examples/layout-guide.pdf` for cards, pictures and tables. Compare arrows in `target/examples/symbols.pdf`.
+
+```java
+pdf.page(Page.a4().add(
+    rich().add("Pending  ").wingdings(1, 0xD8).add("  Approved"),
+    Wingdings.rightArrow().style(PdfStyle.style().size(22).color("#087775"))
+));
+```
+
+The three bundled compatible faces use Noto glyphs and embed on demand. Call `pdf.wingdings(directory)` before drawing to use licensed originals. **Migration** Height overflow now fails by default. Select `.overflow(Overflow.CLIP)` to retain the old clipping behavior.
 
 ## Page defaults and image fitting
 
