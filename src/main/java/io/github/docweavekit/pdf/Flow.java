@@ -27,6 +27,8 @@ final class Flow {
     private int keepFrom = -1;
     private final List<Box> boxes = new ArrayList<>();
     private PageFrame frame;
+    private PageDecoration decoration=PageDecoration.CLONE;
+    private boolean continued;
     private double used;
     private boolean first = true, pendingBreak;
 
@@ -45,8 +47,9 @@ final class Flow {
 
     // A child owns only its current fragment. A page transition flushes the
     // innermost fragment first and never replays a component or row iterator.
-    Flow(Flow parent, Style style, double gap, boolean keep) {
+    Flow(Flow parent, Style style, double gap, boolean keep, PageDecoration decoration) {
         this.parent = parent;
+        this.decoration=decoration;
         this.page = parent.page;
         this.pdf = parent.pdf;
         this.localGap = gap;
@@ -67,6 +70,7 @@ final class Flow {
             baseWidth = root.inner(outerWidth);
         }
         root.containerGap = gap;
+        if (parent==null && current!=null && current.margin!=null) current.margin[0]=0;
         width = current == null ? baseWidth : current.constrain(baseWidth);
     }
 
@@ -101,6 +105,7 @@ final class Flow {
             int before = boxes.size(), number = pdf.pageCount();
             try {
                 Style rule = current = block.style(pdf,root);
+                if (parent==null && boxes.isEmpty() && rule.margin!=null) rule.margin[0]=0;
                 width = rule.constrain(available);
                 if (block.together || rule.fixedHeight>0 || rule.maxHeight>0)
                     atomic(block);
@@ -140,9 +145,17 @@ final class Flow {
         if (parent != null) {
             double outer = parent.remaining();
             if (root.min > outer + .001) return -1;
-            room = outer - root.pad[0] - root.pad[2];
+            room = outer-root.verticalInsets();
         }
         return room - used - (boxes.isEmpty() ? 0 : gap);
+    }
+
+    void spacer(double weight) {
+        if (parent!=null || page.height==0)
+            throw new IllegalArgumentException("Vertical spacer requires a fixed page body");
+        Box space=new Box(0,(c,x,y)->{});
+        space.weight=weight;
+        add(space);
     }
 
     void atomic(Block<?> block) {
@@ -157,9 +170,11 @@ final class Flow {
         double initial = width, spacing = gap;
         Box b = measure.apply(width);
         if (b == Box.HIDDEN) return false;
+        if (parent==null && boxes.isEmpty()) b=b.atTop();
         if (b.h > remaining() + .001) {
             next(b.h,"");
             if (initial != width || spacing != gap) b = measure.apply(width);
+            if (parent==null && boxes.isEmpty()) b=b.atTop();
         }
         if (variable) b.resize = measure;
         accept(b);
@@ -195,8 +210,18 @@ final class Flow {
                 + (keepFrom >= 0 ? " (keepWithNext)" : ""));
     }
 
-    private Box fragment(List<Box> children) {
-        Box result = Box.stack(children,gap).wrap(root,outerWidth);
+    private Box fragment(List<Box> children,boolean more) {
+        Style part=root;
+        if (decoration==PageDecoration.CONTINUOUS) {
+            part=root.snapshot();
+            if (continued) part.edge[0]=null;
+            if (more) {
+                part.pad[2]=0;
+                part.edge[2]=null;
+                if (part.margin!=null) part.margin[2]=0;
+            }
+        }
+        Box result = Box.stack(children,gap).wrap(part,outerWidth);
         if (variable && movable) result.resize = available -> {
             double w = root.constrain(available);
             double spacing = localGap < 0 ? parent.gap : localGap;
@@ -208,14 +233,21 @@ final class Flow {
         return result;
     }
 
-    private void flush() {
+    private void flush() { flush(true); }
+
+    private void flush(boolean more) {
         if (boxes.isEmpty()) return;
         if (parent == null) {
             emit();
             boxes.clear();
             used = 0;
         } else {
-            parent.add(fragment(new ArrayList<>(boxes)));
+            parent.add(fragment(new ArrayList<>(boxes),more));
+            if (more && decoration==PageDecoration.CONTINUOUS) {
+                continued=true;
+                root.pad[0]=0;
+                if (root.margin!=null) root.margin[0]=0;
+            }
             boxes.clear();
             used = 0;
         }
@@ -248,7 +280,7 @@ final class Flow {
             keepFrom = 0;
             for (Box b : held) {
                 if ((oldWidth != baseWidth || oldGap != gap) && b.resize != null) b = b.resize.apply(baseWidth);
-                append(b);
+                append(parent==null && boxes.isEmpty() ? b.atTop() : b);
             }
         }
     }
@@ -265,7 +297,7 @@ final class Flow {
     }
 
     void finish() {
-        if (parent != null) flush();
+        if (parent != null) flush(false);
         else if (first || !boxes.isEmpty()) emit();
     }
 

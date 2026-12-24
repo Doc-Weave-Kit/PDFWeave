@@ -40,7 +40,7 @@ final class ContainerLayout {
             if (natural && block instanceof Text) {
                 Style local=block.style(pdf,s);
                 double[] range=((Text)block).intrinsic(pdf,local);
-                double pad=local.pad[1]+local.pad[3];
+                double pad=local.horizontal();
                 floor[k]=Math.max(local.minWidth,pad+Math.max(.001,range[0]));
                 widths[k]=Math.max(floor[k],pad+range[1]);
                 if (local.maxWidth>0) {
@@ -52,14 +52,14 @@ final class ContainerLayout {
                 preferred+=widths[k];
             } else if (natural && block instanceof Picture && ((Picture)block).preferred(0)>0) {
                 Picture image = (Picture)block;
-                widths[k] = image.naturalWidth(0);
+                widths[k] = image.naturalWidth(0)+block.style(pdf,s).horizontal();
             } else if (natural && block instanceof CanvasBlock && ((CanvasBlock)block).requestedWidth>0) {
-                widths[k]=((CanvasBlock)block).requestedWidth;
+                widths[k]=((CanvasBlock)block).requestedWidth+block.style(pdf,s).horizontal();
             } else if (block.basis==null || block.basis.unit==Column.Unit.AUTO) {
                 grow[k] = block.flex>0 ? block.flex : positive(g.weights[i]);
                 total += grow[k];
                 Style local=block.style(pdf,s);
-                double pad=local.pad[1]+local.pad[3];
+                double pad=local.horizontal();
                 lower[k]=Math.max(local.minWidth,pad+.001);
                 if (block instanceof Text)
                     lower[k]=Math.max(lower[k],((Text)block).intrinsic(pdf,local)[0]+pad);

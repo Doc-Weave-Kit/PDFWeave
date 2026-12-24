@@ -154,7 +154,7 @@ final class Styles {
         }
     }
 
-    static final class Style {
+    static final class Style implements Cloneable {
         String element;
         Set<String> roles, context;
         String family = "Helvetica", align = "left", vertical = "middle";
@@ -186,8 +186,21 @@ final class Styles {
         }
 
         Color color = new Color(0x182c40), bg;
-        final double[] pad = new double[4];
-        final Stroke[] edge = new Stroke[4];
+        double[] pad = new double[4];
+        Stroke[] edge = new Stroke[4];
+        double[] margin;
+        double outside(int side) { return margin==null ? 0 : margin[side]; }
+        double horizontal() { return pad[1]+pad[3]+outside(1)+outside(3); }
+        double verticalInsets() { return pad[0]+pad[2]+outside(0)+outside(2); }
+        Style snapshot() {
+            try {
+                Style copy=(Style)super.clone();
+                copy.pad=pad.clone();
+                copy.edge=edge.clone();
+                if (margin!=null) copy.margin=margin.clone();
+                return copy;
+            } catch (CloneNotSupportedException impossible) { throw new AssertionError(impossible); }
+        }
 
         static Consumer<Style> compile(String k, String v) {
             switch (k) {
@@ -369,7 +382,7 @@ final class Styles {
 
         double constrain(double available) {
             double w = maxWidth == 0 ? available : Math.min(maxWidth, available);
-            if (w < minWidth-.001 || w <= pad[1]+pad[3])
+            if (w < minWidth-.001 || w <= horizontal())
                 throw new IllegalArgumentException(label + " needs more width, available " + w + " pt");
             if ((maxHeight>0 && (min>maxHeight || fixedHeight>maxHeight || pad[0]+pad[2]>maxHeight))
                     || (fixedHeight>0 && (fixedHeight<min || pad[0]+pad[2]>fixedHeight)))
@@ -378,13 +391,14 @@ final class Styles {
         }
 
         double inner(double w) {
-            return Blocks.positive(w - pad[1] - pad[3]);
+            return Blocks.positive(w-horizontal());
         }
 
         double height(double content) {
-            if (fixedHeight>0) return fixedHeight;
+            double outer=outside(0)+outside(2);
+            if (fixedHeight>0) return fixedHeight+outer;
             double natural = Math.max(min, pad[0] + content + pad[2]);
-            return maxHeight > 0 ? Math.min(maxHeight,natural) : natural;
+            return outer+(maxHeight > 0 ? Math.min(maxHeight,natural) : natural);
         }
 
         double offset(double h, double content) {

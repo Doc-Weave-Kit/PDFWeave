@@ -113,7 +113,7 @@ public final class Table extends Block<Table> {
         if (width != 0) return width;
         if (percent != 0) return available * percent / 100;
         double natural = grid == null ? 0 : grid.natural();
-        return natural == 0 ? available : natural + s.pad[1] + s.pad[3];
+        return natural == 0 ? available : natural + s.horizontal();
     }
 
     double requiredWidth(Style style) {
@@ -124,7 +124,7 @@ public final class Table extends Block<Table> {
                         : grid.remainder
                                 ? (grid.points + 1) / (1 - grid.fraction)
                                 : Math.max(1, grid.natural());
-        return (inner + style.pad[1] + style.pad[3]) / (percent > 0 ? percent / 100 : 1);
+        return (inner + style.horizontal()) / (percent > 0 ? percent / 100 : 1);
     }
 
     private double outer(Style s, double available) {

@@ -100,15 +100,24 @@ public final class Blocks {
         @Override void flow(Flow f) { f.pageBreak(); }
     }
 
+    public enum PageDecoration { CLONE, CONTINUOUS }
+
     public static final class Sequence extends Block<Sequence> {
         final Iterable<Component> items;
         private final double gap;
+        PageDecoration decoration=PageDecoration.CLONE;
+        public Sequence pageDecoration(PageDecoration value) {
+            decoration=Objects.requireNonNull(value);
+            return this;
+        }
         // Horizontal layout needs a visibility decision before distributing widths.
         // Use one iterator, including when a provider cannot be replayed.
         Sequence horizontal(PdfWeave pdf) {
             Iterator<Component> iterator = pdf.items(items).iterator();
             if (!iterator.hasNext()) return null;
             Sequence view = new Sequence(() -> iterator,gap);
+            view.decoration=decoration;
+            view.margin=margin;
             view.overflow=overflow;
             view.minScale=minScale;
             view.inline = inline;
@@ -145,11 +154,11 @@ public final class Blocks {
         }
         @Override void flow(Flow f) {
             Style s = f.current;
-            if (gap < 0 && inline == null && classes.isEmpty() && !hasPadding() && !s.matched) {
+            if (gap < 0 && inline == null && classes.isEmpty() && margin==null && !hasPadding() && !s.matched && !keep) {
                 f.render(items);
                 return;
             }
-            Flow child = new Flow(f, s, gap, keep);
+            Flow child = new Flow(f, s, gap, keep, decoration);
             child.render(items);
             child.finish();
         }
@@ -264,6 +273,36 @@ public final class Blocks {
         public B maxHeight(double pt) { return style(PdfStyle.style().set("max-height",Double.toString(pt))); }
         public B fixedHeight(double pt) { return style(PdfStyle.style().set("height",Double.toString(pt))); }
 
+        double[] margin;
+        @SuppressWarnings("unchecked")
+        private B edgeMargin(int side,double value) {
+            if (margin==null) margin=new double[4];
+            margin[side]=nonnegative(value);
+            return (B)this;
+        }
+        public B margin(double all) { return margin(all,all); }
+        public B margin(double y,double x) { return margin(y,x,y,x); }
+        public B margin(double t,double r,double b,double l) {
+            return marginTop(t).marginRight(r).marginBottom(b).marginLeft(l);
+        }
+        public B margin(String all) { return margin(points(all)); }
+        public B margin(String y,String x) { return margin(points(y),points(x)); }
+        public B margin(String t,String r,String b,String l) {
+            return margin(points(t),points(r),points(b),points(l));
+        }
+        public B marginTop(double v) { return edgeMargin(0,v); }
+        public B marginTop(String v) { return marginTop(points(v)); }
+        public B marginRight(double v) { return edgeMargin(1,v); }
+        public B marginRight(String v) { return marginRight(points(v)); }
+        public B marginBottom(double v) { return edgeMargin(2,v); }
+        public B marginBottom(String v) { return marginBottom(points(v)); }
+        public B marginLeft(double v) { return edgeMargin(3,v); }
+        public B marginLeft(String v) { return marginLeft(points(v)); }
+        public B marginX(double v) { return marginLeft(v).marginRight(v); }
+        public B marginX(String v) { return marginX(points(v)); }
+        public B marginY(double v) { return marginTop(v).marginBottom(v); }
+        public B marginY(String v) { return marginY(points(v)); }
+
         Overflow overflow = Overflow.ERROR;
         double minScale = .5;
 
@@ -335,6 +374,7 @@ public final class Blocks {
         Style style(PdfWeave pdf, Style parent) {
             Style s = pdf.styles.resolve(parent, element, classes);
             s.label = label();
+            if (margin!=null) s.margin=margin.clone();
             s.overflow=overflow;
             s.minScale=minScale;
             if (inline != null) inline.apply(s);
@@ -664,6 +704,18 @@ public final class Blocks {
         double[] x = new double[weights.length + 1];
         for (int i = 0; i < weights.length; i++) x[i + 1] = x[i] + w * weights[i] / total;
         return x;
+    }
+
+    /** Flexible slot in a row or in the root body of a fixed page. */
+    public static Spacer spacer() { return spacer(1); }
+    public static Spacer spacer(double weight) { return new Spacer(positive(weight)); }
+
+    public static final class Spacer extends Block<Spacer> {
+        Spacer(double weight) { super("spacer"); flex=weight; }
+        Box content(PdfWeave pdf,Style style,double width) {
+            return new Box(0,(c,x,y)->{});
+        }
+        @Override void flow(Flow f) { f.spacer(flex); }
     }
 
     public static Space space(double h) {

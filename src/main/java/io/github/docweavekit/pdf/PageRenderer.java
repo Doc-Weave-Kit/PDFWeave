@@ -32,7 +32,7 @@ final class PageRenderer {
             PictureLayout.draw(c,page.cover,fit == null ? Blocks.Fit.COVER : fit,0,0,page.width,h,page.cover.zoom);
         }
         if (frame.header != null) frame.header.draw(c,margin[3],margin[0]);
-        Box.stack(boxes,frame.options.gap).draw(c,frame.left,top);
+        Box.body(boxes,frame.options.gap,frame.capacity-used).draw(c,frame.left,top);
         if (frame.footer != null) frame.footer.draw(c,margin[3],h-margin[2]-frame.footer.h);
         for (int i = 0; i < layers.size(); i++) {
             Page.Overlay layer = page.overlays.get(i);

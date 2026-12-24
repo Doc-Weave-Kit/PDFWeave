@@ -12,6 +12,9 @@ final class Box {
 
     final double h, baseline;
     final Paint paint;
+    double weight;
+    Box withoutTop;
+    Box atTop() { return withoutTop==null ? this : withoutTop; }
     java.util.function.DoubleFunction<Box> resize;
 
     Box(double h, Paint p) {
@@ -42,6 +45,12 @@ final class Box {
 
     Box wrap(Style s, double w) {
         if (this==HIDDEN) return this;
+        if (s.margin!=null) {
+            Style body=s.snapshot();
+            body.margin=null;
+            Box inner=wrap(body,w-s.margin[1]-s.margin[3]);
+            return inner.inset(s.margin[0],s.margin[3],s.margin[2]);
+        }
         double limit=s.contentLimit();
         if (h>limit+.001 && s.overflow!=Blocks.Overflow.CLIP) {
             double factor=limit/h;
@@ -55,6 +64,13 @@ final class Box {
             return scaled.wrap(s,w,0);
         }
         return wrap(s,w,0);
+    }
+
+    private Box inset(double top,double left,double bottom) {
+        Box outer=new Box(h+top+bottom,baseline+top,(c,x,y)->draw(c,x+left,y+top));
+        if (top>0) outer.withoutTop=inset(0,left,bottom);
+        if (extend!=null) outer.extend=height->stretch(height-top-bottom).inset(top,left,bottom);
+        return outer;
     }
 
     private Box wrap(Style s, double w, double minimum) {
@@ -77,6 +93,15 @@ final class Box {
         if (s.fixedHeight==0)
             result.extend = target -> wrap(s,w,s.maxHeight>0 ? Math.min(target,s.maxHeight) : target);
         return result;
+    }
+
+    static Box body(List<Box> children,double gap,double room) {
+        double total=0;
+        for (Box b:children) total+=b.weight;
+        if (total<=0 || room<=0) return stack(children,gap);
+        List<Box> slots=new ArrayList<>(children.size());
+        for (Box b:children) slots.add(b.weight>0 ? new Box(room*b.weight/total,b.paint) : b);
+        return stack(slots,gap);
     }
 
     static Box stack(List<Box> children, double gap) {

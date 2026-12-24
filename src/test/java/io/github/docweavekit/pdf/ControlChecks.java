@@ -31,6 +31,19 @@ final class ControlChecks {
         String dots=pages(page().add(text("one\ntwo\nthree").maxHeight(21)
                 .overflow(Overflow.ELLIPSIS))).get(0);
         check(dots.contains(encoded("one")+"85") && !dots.contains(encoded("two")),"height ellipsis");
+        List<Double> metrics=new ArrayList<>();
+        check(pages(page().add(canvas(35,d->metrics.add(d.width)).marginTop(80).marginX(15),
+                canvas(35,d->metrics.add(d.width)).margin("10pt","5pt"))).size()==1 &&
+                metrics.equals(Arrays.asList(270d,290d)),"margin and top trim "+metrics);
+        String anchored=pages(page().add(space(10),spacer(),space(20)
+                .style(PdfStyle.style().background("red")))).get(0);
+        check(anchored.contains("0 0 300 20 re"),"bottom spacer "+anchored);
+        metrics.clear();
+        pages(page().add(row(text("A").width(60),spacer(),canvas(10,d->metrics.add(d.width)).flex(1))));
+        check(metrics.equals(Collections.singletonList(120d)),"elastic row slot");
+        check(pages(page().add(flow(0,space(65),space(55),space(25))
+                .padding(10).pageDecoration(PageDecoration.CONTINUOUS)
+                .style(PdfStyle.style().set("border","1 solid red")))).size()==2,"continued padding");
         List<Double> widths=new ArrayList<>();
         pages(page().add(row(canvas(10,d->widths.add(d.width)).minWidth(180).flex(1),
                 canvas(10,d->widths.add(d.width)).flex(1)),
