@@ -93,6 +93,17 @@ final class RoadmapChecks {
         check(reset.underline && reset.under.pattern==TextDecoration.Pattern.SOLID,"reset inherited pattern");
         PdfStyle.style().underline(u->u.dashed().width(2)).derive(PdfStyle.style().underline(u->u.offset(1))).apply(reset);
         check(reset.under.width==2 && reset.under.offset==1,"property merge");
+        result=pages(page(95,card(table(1).header("Group").row("R1").row("R2").row("R3"))
+                .macos().title("Report").repeatHeader().allowSplit().radius(8).shadow()));
+        check(result.size()==3 && result.get(2).contains(encoded("Report")) &&
+                result.get(2).contains(encoded("R3")),"card band reservation");
+        try (PdfWeave pdf=PdfWeave.open(Paths.get("target/cards.pdf"))) {
+            Page demo=Page.auto(380).margin(30).gap(19);
+            for (Card.Window preset:Card.Window.values()) demo.add(card(text("Active accounts    1,248").padding(12))
+                    .window(preset).title("Portfolio").radius(8).shadow().style(PdfStyle.style().background("white")));
+            demo.add(card(card(text("Nested").padding(8)).radius(4)).padding(8).header(text("Custom")).footer(text("Total")));
+            pdf.page(demo);
+        }
         // next
     }
 }

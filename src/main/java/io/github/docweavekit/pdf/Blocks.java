@@ -485,6 +485,8 @@ public final class Blocks {
         }
     }
 
+    public static Card card(Component... children) { return new Card(children); }
+
     public static Text text(String value) {
         return new Text().add(value);
     }
