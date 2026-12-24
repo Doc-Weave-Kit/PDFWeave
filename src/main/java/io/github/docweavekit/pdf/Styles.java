@@ -6,14 +6,55 @@ import java.util.function.Consumer;
 
 
 final class Styles {
+    // Store rule indices, never resolved styles. Each cell still owns mutable strokes.
     private final List<Theme.Entry> defaults = new ArrayList<>();
-    void add(Theme theme) { theme.appendTo(defaults); }
+    private final Map<String,BitSet> elements = new HashMap<>(), roles = new HashMap<>(),
+            scopes = new HashMap<>();
+    private final Map<List<?>,Theme.Entry[]> matches = new LinkedHashMap<>();
+    private final Map<String,Set<String>> tokens = new HashMap<>();
+    private static final int LIMIT = 512;
+
+    void add(Theme theme) {
+        int start = defaults.size();
+        theme.appendTo(defaults);
+        for (int i=start;i<defaults.size();i++) {
+            Theme.Entry e = defaults.get(i);
+            elements.computeIfAbsent(e.element,k->new BitSet()).set(i);
+            roles.computeIfAbsent(e.role,k->new BitSet()).set(i);
+            scopes.computeIfAbsent(e.scope,k->new BitSet()).set(i);
+        }
+        matches.clear();
+    }
+
+    private BitSet allowed(Map<String,BitSet> index,Set<String> keys) {
+        BitSet selected=new BitSet();
+        if (index.containsKey(null)) selected.or(index.get(null));
+        for (String key:keys) if (index.containsKey(key)) selected.or(index.get(key));
+        return selected;
+    }
+
+    private Theme.Entry[] matching(Style s,Style parent) {
+        Set<String> ancestors=parent==null ? Collections.emptySet() : parent.context;
+        List<?> key=Arrays.asList(s.element,s.roles,ancestors);
+        Theme.Entry[] result=matches.get(key);
+        if (result!=null) return result;
+        BitSet bits=allowed(elements,Collections.singleton(s.element));
+        bits.and(allowed(roles,s.roles));
+        bits.and(allowed(scopes,ancestors));
+        result=new Theme.Entry[bits.cardinality()];
+        int pos=0;
+        for (int i=bits.nextSetBit(0);i>=0;i=bits.nextSetBit(i+1)) result[pos++]=defaults.get(i);
+        if (matches.size()>=LIMIT) matches.clear();
+        matches.put(key,result);
+        return result;
+    }
 
     Style resolve(Style parent, String element, String classes) {
         Style s = new Style();
         s.element = element;
+        if (tokens.size()>=LIMIT) tokens.clear();
         s.roles = classes.isEmpty() ? Collections.emptySet() :
-                new LinkedHashSet<>(Arrays.asList(classes.split("\\s+")));
+                tokens.computeIfAbsent(classes,k->new LinkedHashSet<>(Arrays.asList(k.split("\\s+"))));
         s.context = parent == null ? Collections.emptySet() : parent.context;
         if (!s.roles.isEmpty()) {
             s.context = new HashSet<>(s.context);
@@ -29,6 +70,17 @@ final class Styles {
             s.align = parent.align;
             s.wrap = parent.wrap;
             s.lineGap = parent.lineGap;
+            s.firstIndent = parent.firstIndent;
+            s.hanging = parent.hanging;
+            s.letter = parent.letter;
+            s.word = parent.word;
+            s.paragraphGap = parent.paragraphGap;
+            s.stretch = parent.stretch;
+            s.justifyLast = parent.justifyLast;
+            s.underline = parent.underline;
+            s.strike = parent.strike;
+            s.script = parent.script;
+            s.containerGap = parent.containerGap;
         }
         if (element.equals("node")) {
             s.align = "center";
@@ -40,7 +92,13 @@ final class Styles {
             Arrays.fill(s.pad, 5);
             if (element.equals("th")) s.bold = true;
         }
-        for (Theme.Entry entry : defaults) entry.apply(s, element, parent);
+        if (defaults.size()<=8) {
+            for (Theme.Entry entry : defaults) entry.apply(s, element, parent);
+        } else {
+            Theme.Entry[] rules=matching(s,parent);
+            s.matched=rules.length>0;
+            for (Theme.Entry entry:rules) entry.style.apply(s);
+        }
         return s;
     }
 
@@ -102,6 +160,12 @@ final class Styles {
         String family = "Helvetica", align = "left", vertical = "middle";
         double size = 11, leading = 1.35, min;
         boolean matched, bold, italic, wrap = true;
+        double firstIndent, hanging, letter, word, paragraphGap, containerGap;
+        double stretch = Double.POSITIVE_INFINITY;
+        boolean justifyLast, underline, strike;
+        int script;
+        String label;
+        double maxHeight, fixedHeight;
         double minWidth, maxWidth, radius, lineGap, dx, dy;
         Map<String, String> options;
 
@@ -121,6 +185,33 @@ final class Styles {
 
         static Consumer<Style> compile(String k, String v) {
             switch (k) {
+                case "first-line-indent":
+                case "hanging-indent":
+                case "letter-spacing":
+                case "word-spacing":
+                case "paragraph-gap":
+                case "justify-limit":
+                    double amount = length(v);
+                    switch (k) {
+                        case "first-line-indent": return s -> s.firstIndent = amount;
+                        case "hanging-indent": return s -> s.hanging = amount;
+                        case "letter-spacing": return s -> s.letter = amount;
+                        case "word-spacing": return s -> s.word = amount;
+                        case "paragraph-gap": return s -> s.paragraphGap = amount;
+                        default: return s -> s.stretch = amount;
+                    }
+                case "justify-last-line":
+                case "underline":
+                case "strike-through":
+                    if (!v.equals("true") && !v.equals("false")) throw new IllegalArgumentException(v);
+                    boolean flag = Boolean.parseBoolean(v);
+                    if (k.equals("underline")) return s -> s.underline = flag;
+                    if (k.equals("strike-through")) return s -> s.strike = flag;
+                    return s -> s.justifyLast = flag;
+                case "script":
+                    if (!v.matches("super|sub|normal")) throw new IllegalArgumentException(v);
+                    int level = v.equals("super") ? 1 : v.equals("sub") ? -1 : 0;
+                    return s -> s.script = level;
                 case "font-family":
                     String family = v.trim().replace("\"", "").replace("'", "");
                     if (family.isEmpty()) throw new IllegalArgumentException("Empty font alias");
@@ -192,6 +283,12 @@ final class Styles {
                 case "arrow-width":
                     new Connector().property(k, v);
                     return s -> s.option(k, v);
+                case "max-height":
+                    double maximum = Blocks.positive(length(v));
+                    return s -> s.maxHeight = maximum;
+                case "height":
+                    double fixed = Blocks.positive(length(v));
+                    return s -> s.fixedHeight = fixed;
                 case "min-height":
                     double min = length(v);
                     return s -> s.min = min;
@@ -264,16 +361,29 @@ final class Styles {
             };
         }
 
+        double constrain(double available) {
+            double w = maxWidth == 0 ? available : Math.min(maxWidth, available);
+            if (w < minWidth-.001 || w <= pad[1]+pad[3])
+                throw new IllegalArgumentException(label + " needs more width, available " + w + " pt");
+            if ((maxHeight>0 && (min>maxHeight || fixedHeight>maxHeight || pad[0]+pad[2]>maxHeight))
+                    || (fixedHeight>0 && (fixedHeight<min || pad[0]+pad[2]>fixedHeight)))
+                throw new IllegalArgumentException("Conflicting height limits for " + label);
+            return w;
+        }
+
         double inner(double w) {
             return Blocks.positive(w - pad[1] - pad[3]);
         }
 
         double height(double content) {
-            return Math.max(min, pad[0] + content + pad[2]);
+            if (fixedHeight>0) return fixedHeight;
+            double natural = Math.max(min, pad[0] + content + pad[2]);
+            return maxHeight > 0 ? Math.min(maxHeight,natural) : natural;
         }
 
         double offset(double h, double content) {
             double free = h - pad[0] - pad[2] - content;
+            if (free < 0) return pad[0];
             return pad[0]
                     + (vertical.equals("top") ? 0 : vertical.equals("bottom") ? free : free / 2);
         }

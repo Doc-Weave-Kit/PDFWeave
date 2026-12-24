@@ -9,10 +9,14 @@ import java.util.*;
 final class Flow {
     final PdfWeave pdf;
     final Page page;
-    final double width;
+    double width;
     final Style root;
+    Style current;
     private final Flow parent;
-    private final double gap;
+    final double gap;
+    // Retain a legal split of the last text fragment until its next sibling fits.
+    private Box[] split;
+    void allowSplit(Box left, Box right) { split = new Box[]{left,right}; }
     private final double outerWidth;
     private String label = "page";
     private int keepFrom = -1;
@@ -28,6 +32,7 @@ final class Flow {
         this.pdf = pdf;
         this.page = page;
         root = pdf.styles.resolve(null, "page", page.classes);
+        root.containerGap = gap;
         width = positive(page.width - 2 * page.margin);
         start();
     }
@@ -40,6 +45,7 @@ final class Flow {
         this.pdf = parent.pdf;
         this.gap = gap;
         this.root = style;
+        root.containerGap = gap;
         this.outerWidth = parent.width;
         this.width = style.inner(outerWidth);
     }
@@ -51,10 +57,15 @@ final class Flow {
             Block<?> block = item.render();
             String previous = label;
             label = block.label();
+            Style previousStyle = current;
+            double available = width;
             int heldBefore = keepFrom;
             int before = boxes.size(), number = pdf.pageCount();
             try {
-                if (block.together) add(block.measure(pdf, root, width));
+                Style rule = current = block.style(pdf,root);
+                width = rule.constrain(available);
+                if (block.together || rule.fixedHeight>0 || rule.maxHeight>0)
+                    add(block.measure(pdf, root, width));
                 else block.flow(this);
                 if (block.keep && !boxes.isEmpty()
                         && (number != pdf.pageCount() || boxes.size() > before)) {
@@ -62,21 +73,30 @@ final class Flow {
                     keepFrom = number == pdf.pageCount() && tail == before && heldBefore >= 0
                             ? heldBefore : tail;
                 }
-            } finally { label = previous; }
+            } catch (IllegalArgumentException e) {
+                if (pdf.out.cancelled || e instanceof LayoutFailure) throw e;
+                throw new LayoutFailure(label + ", page " + (pdf.pageCount()+1) + ": " + e.getMessage(), e);
+            } finally { label = previous; width = available; current = previousStyle; }
         }
+    }
+
+    private static final class LayoutFailure extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+        LayoutFailure(String message,Throwable cause) { super(message,cause); }
     }
 
     private void start() {
         pendingStart = false;
         int number = pdf.pages.size() + 1;
+        double pageWidth = page.width - 2*page.margin;
         header =
                 page.header == null
                         ? null
-                        : page.header.apply(number).render().measure(pdf, root, width);
+                        : page.header.apply(number).render().measure(pdf, root, pageWidth);
         footer =
                 page.footer == null
                         ? null
-                        : page.footer.apply(number).render().measure(pdf, root, width);
+                        : page.footer.apply(number).render().measure(pdf, root, pageWidth);
         top = page.margin + (header == null ? 0 : header.h + page.gap);
         bottom = page.margin + (footer == null ? 0 : footer.h + page.gap);
         capacity = positive((page.height == 0 ? 14400 : page.height) - top - bottom);
@@ -96,9 +116,11 @@ final class Flow {
     }
 
     void add(Box b) {
+        if (b == Box.HIDDEN) return;
         if (b.h > remaining() + .001) next(b.h, "");
         if (b.h > remaining() + .001) throw exceeds(b.h, "");
         append(b);
+        split = null;
         keepFrom = -1;
     }
 
@@ -129,6 +151,12 @@ final class Flow {
     }
 
     void next(double required, String detail) {
+        if (page.height != 0 && split != null && keepFrom == boxes.size()-1 && keepFrom >= 0) {
+            boxes.set(keepFrom,split[0]);
+            boxes.add(split[1]);
+            keepFrom++;
+            split = null;
+        }
         if (page.height == 0 || (parent == null && (boxes.isEmpty() || keepFrom == 0)))
             throw exceeds(required, detail);
         List<Box> held = Collections.emptyList();
@@ -137,6 +165,7 @@ final class Flow {
             boxes.subList(keepFrom, boxes.size()).clear();
             keepFrom = -1;
         }
+        if (parent==null) reason = "overflow " + label + detail;
         flush();
         if (parent != null) {
             used = 0;
@@ -150,8 +179,10 @@ final class Flow {
     }
 
     void pageBreak() {
+        split = null;
         if (page.height == 0) throw new IllegalArgumentException("pageBreak requires a fixed page");
         keepFrom = -1;
+        if (parent==null && !boxes.isEmpty()) reason = "explicit";
         flush();
         if (parent != null) parent.pageBreak();
     }
@@ -161,36 +192,10 @@ final class Flow {
         else if (first || !boxes.isEmpty()) emit();
     }
 
+    private String reason = "end";
     private void emit() {
-        double h = page.height == 0 ? top + used + bottom : page.height;
-        List<Box> layers = new ArrayList<>();
-        for (Page.Overlay layer : page.overlays) {
-            Box b = layer.component.render().measure(pdf, root, layer.width);
-            if (layer.x + layer.width > page.width + .001)
-                throw new IllegalArgumentException("Overlay width exceeds page");
-            if (page.height == 0) h = Math.max(h, layer.y + b.h + bottom);
-            else if (layer.y + b.h > h + .001)
-                throw new IllegalArgumentException("Overlay height exceeds page");
-            layers.add(b);
-        }
-        if (h <= 0 || h > 14400 || page.width > 14400)
-            throw new IllegalArgumentException("Page dimensions must be in (0,14400] pt");
-        long start = System.nanoTime();
-        Canvas c = new Canvas(pdf, h);
-        c.fill(root.bg, 0, 0, page.width, h);
-        if (page.cover != null) {
-            double iw = Math.max(page.width, h / page.cover.ratio()), ih = iw * page.cover.ratio();
-            page.cover.paint(c, (page.width - iw) / 2, (h - ih) / 2, iw, ih);
-        }
-        if (header != null) header.draw(c, page.margin, page.margin);
-        Box.stack(boxes, page.gap).draw(c, page.margin, top);
-        if (footer != null) footer.draw(c, page.margin, h - page.margin - footer.h);
-        for (int i = 0; i < layers.size(); i++) {
-            Page.Overlay layer = page.overlays.get(i);
-            layers.get(i).draw(c, layer.x, layer.y);
-        }
-        pdf.paintNanos += System.nanoTime()-start;
-        pdf.emit(c, page.width, first ? page.anchor : null);
+        PageRenderer.emit(pdf,page,root,boxes,header,footer,top,bottom,used,first,reason);
+        reason = "end";
         first = false;
     }
 }

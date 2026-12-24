@@ -109,9 +109,17 @@ final class Fonts {
         Face[] choices = new Face[aliases.length];
         for (int i = 0; i < aliases.length; i++)
             choices[i] = get(aliases[i].trim(), bold, italic);
+        Map<Integer,Glyph> resolved = new HashMap<>();
         GlyphSource chain = (cp, output) -> {
-            for (Face face : choices)
-                if (face.covers(cp)) return face.glyph(cp, output);
+            Glyph hit = resolved.get(cp);
+            if (hit!=null) return hit;
+            for (Face face : choices) {
+                if (face.covers(cp)) {
+                    Glyph glyph=face.glyph(cp,output);
+                    resolved.put(cp,glyph);
+                    return glyph;
+                }
+            }
             throw new IllegalArgumentException(names + " lack U+" + Integer.toHexString(cp));
         };
         chains.put(key,chain);

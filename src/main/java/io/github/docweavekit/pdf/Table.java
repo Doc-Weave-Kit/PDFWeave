@@ -142,13 +142,34 @@ public final class Table extends Block<Table> {
     @Override
     Box measure(PdfWeave pdf, Style parent, double available) {
         Style s = style(pdf, parent);
-        double w = outer(s, available);
-        return content(pdf, s, s.inner(w)).wrap(s, w).shift(center ? (available - w) / 2 : 0, 0);
+        double w = outer(s, s.constrain(available));
+        s.constrain(w);
+        boolean clip = s.fixedHeight>0 || s.maxHeight>0;
+        if (clip) pdf.clipping++;
+        try { return content(pdf,s,s.inner(w)).wrap(s,w).shift(center ? (available-w)/2 : 0,0); }
+        finally { if (clip) pdf.clipping--; }
     }
 
     private final List<Cell[]> headers = new ArrayList<>();
     private final List<Iterable<Cell[]>> sources = new ArrayList<>();
     private boolean repeat = true;
+    private final List<Cell[]> footers = new ArrayList<>();
+    private final Map<Integer,PdfStyle> columnStyles = new HashMap<>();
+    private Component empty;
+
+    public Table footer(String... values) { return footer(cells(values)); }
+    public Table footer(Cell... cells) { footers.add(cells.clone()); return this; }
+    public Table empty(Component message) { empty = Objects.requireNonNull(message); return this; }
+
+    /** Zero-based physical indices. The starting column owns a spanning cell. */
+    public Table columnStyle(PdfStyle style, int... indices) {
+        int count = grid == null ? weights.length : grid.columns.length;
+        for (int i : indices) {
+            if (i < 0 || i >= count) throw new IllegalArgumentException("Invalid column " + i);
+            columnStyles.merge(i,style,PdfStyle::derive);
+        }
+        return this;
+    }
 
     Table(double[] weights) {
         super("table");
@@ -205,15 +226,32 @@ public final class Table extends Block<Table> {
     }
 
     private static final class Rows implements Iterator<Cell[]> {
+        final String section;
         final Iterator<Cell[]> input;
         long number;
-        Rows(Iterator<Cell[]> input) { this.input = input; }
+        Rows(Iterator<Cell[]> input) { this(input,"body"); }
+        Rows(Iterator<Cell[]> input,String section) { this.input=input; this.section=section; }
         public boolean hasNext() { return input.hasNext(); }
         public Cell[] next() { number++; return input.next(); }
     }
 
-    private Rows body() {
-        return new Rows(source());
+    // Each section has a separate iterator so a rowspan cannot consume a summary row.
+    private final class Sections {
+        final Rows data = new Rows(source());
+        final Rows summary = new Rows(footers.iterator(),"footer");
+        final boolean hasData = data.hasNext();
+        boolean placeholder = !hasData && empty != null;
+        boolean hasNext() {
+            return placeholder || data.hasNext() || (hasData && summary.hasNext());
+        }
+        Box next(PdfWeave pdf,Style s,double[] x) {
+            if (placeholder) {
+                placeholder = false;
+                Cell[] message = {cell(empty).colspan(x.length-1)};
+                return group(pdf,s,x,new Rows(Collections.singletonList(message).iterator(),"empty"),false);
+            }
+            return group(pdf,s,x,data.hasNext() ? data : summary,false);
+        }
     }
 
     private Iterator<Cell[]> source() {
@@ -236,7 +274,7 @@ public final class Table extends Block<Table> {
 
     private Box head(PdfWeave pdf, Style s, double[] x) {
         List<Box> list = new ArrayList<>();
-        Rows it = new Rows(headers.iterator());
+        Rows it = new Rows(headers.iterator(),"header");
         while (it.hasNext()) list.add(group(pdf, s, x, it, true));
         return Box.stack(list, 0);
     }
@@ -246,13 +284,13 @@ public final class Table extends Block<Table> {
         List<Box> all = new ArrayList<>();
         double[] x = gridOffsets(w);
         all.add(head(pdf, s, x));
-        Rows it = body();
+        Sections it = new Sections();
         double height = all.get(0).h;
         while (it.hasNext()) {
-            Box group = group(pdf, s, x, it, false);
+            Box group = it.next(pdf,s,x);
             height += group.h;
-            if (s.height(height) > pdf.atomicLimit + .001)
-                throw rowError(pdf,it,"atomic table requires at least " + PdfOutput.n(s.height(height))
+            if (pdf.clipping==0 && s.height(height) > pdf.atomicLimit + .001)
+                throw rowError(pdf,it.data,"atomic table requires at least " + PdfOutput.n(s.height(height))
                         + " pt, available at most " + PdfOutput.n(pdf.atomicLimit) + " pt");
             all.add(group);
         }
@@ -261,18 +299,19 @@ public final class Table extends Block<Table> {
 
     @Override
     void flow(Flow f) {
-        Style s = style(f.pdf, f.root);
+        Style s = f.current;
         double w = outer(s, f.width), dx = center ? (f.width - w) / 2 : 0;
+        s.constrain(w);
         double[] x = gridOffsets(s.inner(w));
         Box header = head(f.pdf, s, x);
-        Rows it = body();
+        Sections it = new Sections();
         List<Box> part = new ArrayList<>();
         part.add(header);
         double h = header.h;
         boolean hasRow = false;
         while (it.hasNext()) {
-            long firstRow = it.number+1;
-            Box b = group(f.pdf, s, x, it, false);
+            long firstRow = it.data.number+it.summary.number+1;
+            Box b = it.next(f.pdf,s,x);
             if (s.height(h + b.h) > f.remaining() + .001) {
                 if (hasRow) {
                     f.add(Box.stack(part, 0).wrap(s, w).shift(dx, 0));
@@ -300,6 +339,8 @@ public final class Table extends Block<Table> {
         final Box content;
         final int from, to;
         final double x, w;
+        long row;
+        int column;
         double baselineOffset = Double.NaN;
 
         Slot(Style style, Box content, int from, int to, double x, double w) {
@@ -320,6 +361,7 @@ public final class Table extends Block<Table> {
     // Extend the group until every open rowspan closes. Each row is a lower bound
     // on its end position, including the constraints imposed by earlier spans.
     private Box group(PdfWeave pdf, Style s, double[] x, Rows it, boolean header) {
+        String section = it.section;
         int[] until = new int[x.length - 1];
         List<Slot> slots = new ArrayList<>();
         List<Double> y = new ArrayList<>();
@@ -345,21 +387,27 @@ public final class Table extends Block<Table> {
                 }
                 end = Math.max(end, stop);
                 Style st = cell.style(pdf, row, header, defaults,
-                        header ? headerStyle : bodyStyle, !header && it.number%2==0 ? alternate : null);
+                        header ? headerStyle : bodyStyle, it.section.equals("body") && it.number%2==0 ? alternate : null,
+                        header ? null : columnStyles.get(col));
                 double width = x[col + cell.cols] - x[col];
+                st.label = label()+" "+it.section+" row "+it.number+" col "+col;
+                st.constrain(width);
                 Box content =
                         cell.value
                                 .render()
                                 .measure(pdf, st, st.inner(width))
                                 .shift(cell.dx, cell.dy);
-                if (cell.rows == 1
+                if (cell.rows == 1 && st.fixedHeight==0 && st.maxHeight==0
                         && st.vertical.equals("baseline")
                         && Double.isFinite(content.baseline)) {
                     ascent = Math.max(ascent, st.pad[0] + content.baseline);
                     descent = Math.max(descent, st.pad[2] + content.h - content.baseline);
                 }
                 minimum.merge(stop, y.get(r) + st.height(content.h), Math::max);
-                slots.add(new Slot(st, content, r, stop, x[col], width));
+                Slot slot = new Slot(st,content,r,stop,x[col],width);
+                slot.row=it.number;
+                slot.column=col;
+                slots.add(slot);
                 col += cell.cols;
             }
             for (int v : until)
@@ -367,14 +415,14 @@ public final class Table extends Block<Table> {
             if (ascent > 0) {
                 for (int i = first; i < slots.size(); i++) {
                     Slot a = slots.get(i);
-                    if (a.to == r + 1
+                    if (a.to == r + 1 && a.style.fixedHeight==0 && a.style.maxHeight==0
                             && a.style.vertical.equals("baseline")
                             && Double.isFinite(a.content.baseline))
                         a.baselineOffset = ascent - a.content.baseline;
                 }
             }
             y.add(Math.max(y.get(r) + ascent + descent, minimum.getOrDefault(r + 1, 0d)));
-            if (r + 1 < end && y.get(r+1) > pdf.atomicLimit + .001)
+            if (pdf.clipping==0 && r + 1 < end && y.get(r+1) > pdf.atomicLimit + .001)
                 throw rowError(pdf,it,"rowspan exceeds body height " + pdf.atomicLimit + " pt");
         }
         return new Box(
@@ -382,16 +430,21 @@ public final class Table extends Block<Table> {
                 (c, left, top) -> {
                     for (Slot a : slots) {
                         double dy = y.get(a.from), h = y.get(a.to) - dy;
+                        String cell = (c.pdf.trace==null && c.pdf.marks.isEmpty()) ? null :
+                                section+" r"+a.row+" c"+a.column;
+                        c.enter(a.style,left+a.x,top+dy,a.w,h,a.content.h,cell);
                         if (a.style.radius > 0) c.panel(a.style, left + a.x, top + dy, a.w, h);
                         else c.fill(a.style.bg, left + a.x, top + dy, a.w, h);
-                        a.content.draw(
-                                c,
-                                left + a.x + a.style.pad[3],
-                                top
-                                        + dy
-                                        + (Double.isNaN(a.baselineOffset)
-                                                ? a.style.offset(h, a.content.h)
-                                                : a.baselineOffset));
+                        double px = left + a.x + a.style.pad[3];
+                        double py = top + dy + (Double.isNaN(a.baselineOffset)
+                                ? a.style.offset(h,a.content.h) : a.baselineOffset);
+                        if (a.style.fixedHeight>0 || a.style.maxHeight>0) {
+                            double limit=a.style.height(a.content.h);
+                            c.clipped(px,top+dy+a.style.pad[0],a.style.inner(a.w),
+                                    Math.max(0,limit-a.style.pad[0]-a.style.pad[2]),
+                                    ()->a.content.draw(c,px,py));
+                        } else a.content.draw(c,px,py);
+                        c.leave(a.style,left+a.x,top+dy,a.w,h,a.content.h,a.content.baseline,cell);
                     }
                     for (Slot a : slots)
                         if (a.style.radius == 0)

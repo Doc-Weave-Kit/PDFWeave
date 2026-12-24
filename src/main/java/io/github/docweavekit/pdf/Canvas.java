@@ -1,6 +1,7 @@
 package io.github.docweavekit.pdf;
 
 import static io.github.docweavekit.pdf.PdfOutput.*;
+import io.github.docweavekit.pdf.PdfWeave.Debug;
 
 import io.github.docweavekit.pdf.Styles.*;
 
@@ -36,6 +37,17 @@ final class Canvas {
 
     private double translateX, translateY, scale = 1;
 
+    private Rectangle2D clip;
+
+    void clipped(double x,double y,double w,double h,Runnable paint) {
+        Rectangle2D saved=clip;
+        clip=new Rectangle2D.Double(translateX+x*scale,translateY+y*scale,w*scale,h*scale);
+        if (saved!=null) clip=clip.createIntersection(saved);
+        ops.append("q "+point(x,y+h)+" "+n(w)+" "+n(h)+" re W n\n");
+        try { paint.run(); }
+        finally { ops.append("Q\n"); clip=saved; }
+    }
+
     void scaled(double x, double y, double factor, Runnable drawing) {
         double ox = translateX, oy = translateY, oldScale = scale;
         translateX += x * scale;
@@ -69,22 +81,48 @@ final class Canvas {
         ops.append(paint).append(" Q\n");
     }
 
-    void bounds(Style s, double x, double y, double w, double h, double content, double baseline) {
-        double top = y+s.offset(h,content);
-        shape(new Rectangle2D.Double(x,y,w,h),null,Color.MAGENTA,.3,null);
-        shape(new Rectangle2D.Double(x+s.pad[3],top,s.inner(w),content),null,Color.ORANGE,.3,null);
-        if (Double.isFinite(baseline)) line(Color.BLUE,.25,x,top+baseline,x+w,top+baseline);
-        if (s.element != null && w >= 40 && h >= 7) {
-            // Paint a short built-in label directly, without recursively laying out another block.
-            Style label = new Style();
-            label.size = 5;
-            label.color = Color.MAGENTA;
-            Fonts.Face face = pdf.fonts.get(label.family,false,false);
-            for (int i=0; i<s.element.length(); i++) {
-                Fonts.Glyph glyph = face.glyph(s.element.charAt(i),pdf.out);
-                text(glyph.id,glyph.encoded,x+3*i,y+5,label);
-            }
+    void label(String value,double x,double y,double w) {
+        Style label=new Style();
+        label.size=5;
+        label.color=Color.MAGENTA;
+        Fonts.Face face=pdf.fonts.get(label.family,false,false);
+        for (int i=0;i<value.length() && 3*i+4<=w;i++) {
+            char ch=value.charAt(i);
+            Fonts.Glyph glyph=face.glyph(ch>=32 && ch<127 ? ch : '?',pdf.out);
+            text(glyph.id,glyph.encoded,x+3*i,y+5,label);
         }
+    }
+
+    void enter(Style s,double x,double y,double w,double h,double content,String cell) {
+        if (pdf.trace!=null)
+            pdf.trace.start(s,translateX+x*scale,translateY+y*scale,w*scale,h*scale,
+                    content+s.pad[0]+s.pad[2]>h+.001,cell);
+    }
+
+    void leave(Style s,double x,double y,double w,double h,double content,double baseline,String cell) {
+        if (pdf.trace!=null) pdf.trace.end();
+        EnumSet<Debug> flags=pdf.marks;
+        if (flags.isEmpty()) return;
+        double top=y+s.offset(h,content);
+        boolean overflow=content+s.pad[0]+s.pad[2]>h+.001;
+        boolean showCell=cell!=null && flags.contains(Debug.CELLS);
+        if (flags.contains(Debug.BOUNDS) || showCell || (overflow && flags.contains(Debug.OVERFLOW)))
+            shape(new Rectangle2D.Double(x,y,w,h),null,
+                    overflow && flags.contains(Debug.OVERFLOW) ? Color.RED : Color.MAGENTA,.3,null);
+        if (flags.contains(Debug.PADDING))
+            shape(new Rectangle2D.Double(x+s.pad[3],top,Math.max(0,w-s.pad[1]-s.pad[3]),content),null,Color.ORANGE,.3,null);
+        if (flags.contains(Debug.BASELINE) && Double.isFinite(baseline))
+            line(Color.BLUE,.25,x,top+baseline,x+w,top+baseline);
+        StringJoiner parts=new StringJoiner(" ");
+        if (showCell) parts.add(cell);
+        if (flags.contains(Debug.IDS)) parts.add(s.label==null ? s.element : s.label);
+        if (flags.contains(Debug.FONT)) parts.add(s.family);
+        if (flags.contains(Debug.FONT_SIZE)) parts.add(n(s.size)+"pt");
+        if (flags.contains(Debug.WEIGHT)) parts.add(s.bold ? "bold" : "normal");
+        if (flags.contains(Debug.DIMENSIONS)) parts.add(n(w)+"x"+n(h));
+        if (flags.contains(Debug.COORDINATES)) parts.add(n(x)+","+n(y));
+        if (overflow && flags.contains(Debug.OVERFLOW)) parts.add("overflow");
+        if (parts.length()>0 && h>=6) label(parts.toString(),x,y,w);
     }
 
     void panel(Style s, double x, double y, double w, double h) {
@@ -165,6 +203,14 @@ final class Canvas {
         y = translateY + y * scale;
         w *= scale;
         h *= scale;
+        if (clip!=null) {
+            Rectangle2D visible=clip.createIntersection(new Rectangle2D.Double(x,y,w,h));
+            if (visible.isEmpty()) return;
+            x=visible.getX();
+            y=visible.getY();
+            w=visible.getWidth();
+            h=visible.getHeight();
+        }
         String key = action.substring(action.indexOf(':') + 1);
         String body = "/Subtype /Link /Border [0 0 0] ";
         if (action.startsWith("url:"))

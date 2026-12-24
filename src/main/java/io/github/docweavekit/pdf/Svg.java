@@ -1,4 +1,5 @@
 package io.github.docweavekit.pdf;
+import java.awt.font.TextLayout;
 
 import static io.github.docweavekit.pdf.SvgStyle.*;
 

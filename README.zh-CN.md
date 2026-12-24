@@ -6,6 +6,18 @@
 
 [![报表第二页，双栏汇总与月度趋势](examples/overview.png)](examples/output/annual-report.pdf)
 
+## 横向布局与排版诊断
+
+```java
+// import static io.github.docweavekit.pdf.Blocks.*;
+row(
+    text("Regional sales").flex(1),
+    text("Q4").width("25%").right()
+).gap(10).alignItems(AlignItems.CENTER);
+```
+
+标签按文字自然宽度排列时用 `row`，等分或按权重分栏时用 `columns`。两者都支持固定宽度、百分比、弹性分配、对齐与间距。[ReportOptions.java](src/test/java/io/github/docweavekit/pdf/ReportOptions.java) 生成正式 PDF、带辅助线的调试 PDF 和独立的布局 JSON，并演示数字条件样式、表尾汇总和省略号。
+
 ## 共享样式与自绘组件
 
 从 `PdfStyle` 静态导入 `style`，从 `Blocks` 静态导入 `canvas`。把样式常量放在 [ReportTheme.java](src/test/java/io/github/docweavekit/pdf/ReportTheme.java)，各报表分别创建文档。[CanvasReport.java](src/test/java/io/github/docweavekit/pdf/CanvasReport.java) 展示了如何绘制矢量柱状图并复用表头。

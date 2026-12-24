@@ -13,6 +13,44 @@ import static io.github.docweavekit.pdf.Blocks.Side.*;
 import java.nio.file.*;
 ```
 
+## 横向布局与排版诊断
+
+```java
+// import static io.github.docweavekit.pdf.Blocks.*;
+row(
+    text("Regional sales").flex(1),
+    text("Q4").width("25%").right()
+).gap(10).alignItems(AlignItems.CENTER);
+```
+
+标签按文字自然宽度排列时用 `row`，等分或按权重分栏时用 `columns`。两者都支持固定宽度、百分比、弹性分配、对齐与间距。[ReportOptions.java](../src/test/java/io/github/docweavekit/pdf/ReportOptions.java) 生成正式 PDF、带辅助线的调试 PDF 和独立的布局 JSON，并演示数字条件样式、表尾汇总和省略号。
+
+### 尺寸和迁移
+
+- `row(...)` 或 `row(gap, ...)` 按一行整体排版。未指定宽度的文字优先使用自然宽度，空间不足时可收窄换行。指定宽度的图片和画布预留对应宽度。其他未分配的项共享剩余空间。`columns` 保持原有的等分或权重分配。
+- 子组件用 `.basis(fixed(60))`、`.basis(percent(25))` 或 `.flex(2)`。文字可用 `.width(60)` 或 `.width("25%")` 指定横向槽位。先扣间距再算百分比，弹性项按权重共享剩余空间。无法满足宽度约束时抛出布局异常。
+- `alignItems` 支持 `AlignItems.START`、`CENTER`、`END`。弹性宽度分配后还有空余时，可设 `justifyContent(JustifyContent.SPACE_BETWEEN)`，也支持 `START`、`CENTER`、`END`、`SPACE_AROUND`。
+- `minWidth`、`maxWidth`、`minHeight` 限制外框尺寸，单位为磅。`fixedHeight` 和 `maxHeight` 会整体测量，裁掉超出高度的内容及对应链接区域。需要跨页时保留普通流式排版。约束冲突会报错。
+- 迁移时注意隐藏项不再占用纵向间距或列表编号，显式 `space(0)` 仍占位。fragment 改变颜色时保留父容器的间距，需要零间距时用 `flow(0, ...)`。富文本跨样式断词时考虑完整单词，在宽度允许时避免常见中文标点出现在错误的行首或行末。设置 keepWithNext 的文本可移出末尾几行与下一块同页。
+
+### 文字排版
+
+- Text 和 PdfStyle 支持 `firstLineIndent` 首行缩进、`hangingIndent` 续行缩进、`letterSpacing` 字距、`wordSpacing` 词距和 `paragraphGap` 段间距，均为非负磅值。`lineHeight(1.4)` 是正数倍行高。显式段落边界增加间距，页首不额外留白。
+- `text(value).maxLines(2).ellipsis()` 限制两行，在末行可容纳时加省略号。省略 ellipsis 则直接截断。`justifyLastLine()` 让末行也两端对齐。`justifyLimit(3)` 将每处额外拉伸限制在 3 磅。
+- `rich().strikeThrough("旧值").underline("新值").add(" m").superscript("2")` 给局部文字加删除线、下划线和上标。下标用 `subscript("2")`。Text 和 PdfStyle 上的无参版本用于整体样式。
+
+### 表格规则
+
+- `column("Amount", Sale::amount).right().styleIf(v -> v < 0, NEGATIVE).render(v -> text(v.toString()))` 按 getter 返回类型推断参数。直接从方法引用、lambda 或 `DataColumn.Getter<T,V>` 链式调用。null 输出空白并跳过规则和渲染器。渲染器优先于数字格式。未提供渲染器时仍可直接返回 Component。
+- `columnStyle(NUMBER, 1, 3)` 使用从 0 开始的物理列号，作用于正文和汇总行。跨列单元格取起始列。依次应用主题、区域默认样式、交替底色、批量列样式、单列或单元格样式、按声明顺序匹配的条件样式。内容组件可覆盖继承的文字样式。
+- `footer(cell("Total").colspan(2),cell("42"))` 只在数据末尾输出一次。汇总行组可以整体移至下一页并遵循重复表头设置。跨行不能越过表格区域。没有记录时保留表头，如设 `empty(text("No records"))` 则用一整行显示提示，省略汇总行。
+
+### 诊断与资源
+
+- `pdf.debug(true)` 保留默认辅助线。用 `pdf.debug(PdfWeave.Debug.BOUNDS, PdfWeave.Debug.CELLS)` 自由组合标记。其他选项有 PADDING、BASELINE、FONT、FONT_SIZE、WEIGHT、DIMENSIONS、COORDINATES、IDS、OVERFLOW 和 BREAKS。图上标签为简短 ASCII，完整标签保留在 JSON 中。
+- 在首页前调用 `pdf.debugLayout(path)`，导出 UTF-8 JSON，包含物理页、换页原因、父节点编号、标签、单元格位置、字体、尺寸和纵向溢出。以左上角为原点，单位为磅。诊断元数据在关闭前保存在内存。路径须与 PDF 分开，两个文件分别发布。
+- `pdf.picture("brand", () -> svg(path)).width(80)` 每次返回独立的无样式视图。同一文档内每个键首次载入的 SVG 或位图会复用，尺寸在载入后指定。关闭文档释放注册引用。主题索引与后备字体字形缓存仅在当前写入器生效。
+
 ## 共享样式与自绘组件
 
 从 `PdfStyle` 静态导入 `style`，从 `Blocks` 静态导入 `canvas`。把样式常量放在 [ReportTheme.java](../src/test/java/io/github/docweavekit/pdf/ReportTheme.java)，各报表分别创建文档。[CanvasReport.java](../src/test/java/io/github/docweavekit/pdf/CanvasReport.java) 展示了如何绘制矢量柱状图并复用表头。
@@ -63,7 +101,7 @@ pdf.page(Page.a4().add(flow(8,
 
 ### 排版规则
 
-- 每个 flow 页面片段都保留内边距、背景和边框。多个 flow 可嵌套并共用当前物理页。分栏、stack、单元格、单个列表项、树和画布仍整体排版。无样式的 fragment 沿用父容器间距，带样式的 fragment 内部间距为零。需要指定间距时用 flow。
+- 每个 flow 页面片段都保留内边距、背景和边框。多个 flow 可嵌套并共用当前物理页。分栏、stack、单元格、单个列表项、树和画布仍整体排版。有无样式的 fragment 都沿用父容器间距。需要指定间距时用 flow。
 - `keepTogether()` 将组件整体测量并移动。`keepWithNext()` 将最后一个片段与下一个同级组件的开头放在同页，主动换页优先。开头、结尾或连续的换页符不会增加多余页面。自动高度页和整体排版的容器不接受主动换页。
 - `orphans(n)` 指定段落跨页前最少保留的行数，`widows(n)` 指定跨页后最少保留的行数，均默认为 1。完整短段落不受影响。无法满足约束时抛出异常。用 `.id("sales")` 标记组件，表格行组超高时给出物理页、从 1 开始的正文行号、表头高度、所需和可用高度。
 - `paragraph(...)` 新起一段，不插入空行。该段可继承的文字属性和对齐方式持续到下一段。内边距、块级装饰、额外行距和分页由外层 Text 统一控制。各段需独立背景或内边距时用多个 Text。段内可混排粗体和链接，两端对齐时点击区域与文字同步移动。
@@ -309,7 +347,7 @@ pdf.theme(report).page(Page.a4().add(text("Summary").role("heading"),
 | `border`、`border-{方向}` | 例如 `1 solid #008877` 或 `none`。线条中心在盒子边缘。 |
 | `border-style`、`border-color`、`border-width` | 单值，可指定单边如 `border-left-color`。样式支持 solid、none、hidden。只有颜色不会打开隐藏边框。 |
 | `line-gap`, `white-space` | 非负行间距，换行策略为 normal 或 nowrap。 |
-| `border-radius`, `min-width`, `max-width` | 圆角半径。宽度上下限仅针对树节点。 |
+| `border-radius`, `min-width`, `max-width` | 圆角半径。宽度上下限适用于块和树节点。 |
 | `tree` | `tree-direction`, `tree-align`, `node-align`, `level-align`, `level-gap`, `sibling-gap`, `node-width`, `min-node-height` |
 | `connector` | `line-type` (orthogonal, straight, curve, none), `stroke`, `stroke-width`, `stroke-radius`, `stroke-dasharray` (none, `4 3`) |
 | `connector` | `arrow-start`, `arrow-end`, `arrow-size`, `arrow-length`, `arrow-width`, `arrow-color`, `arrow-gap` |

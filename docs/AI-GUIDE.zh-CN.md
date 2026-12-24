@@ -74,3 +74,17 @@ PdfStats result = PdfWeave.write(java.nio.file.Paths.get("status.pdf"), pdf -> {
 - Drawing 以内容区左上为原点，向右、向下为正，单位为磅。使用 `width`、`height`、`line`、`fillRect`、`strokeRect`、`fillRoundRect`、`fillCircle`、`strokeCircle`、`text`、`image` 及 Java2D Shape。`measureText(text, style)` 计算未换行时最长一行的宽度，不含内边距。`translate`、`scale`、`rotate(角度,x,y,回调)` 和 `clip` 只影响回调内的操作。正角度为顺时针。回调结束后 Drawing 失效。
 
 分页、局部两端对齐、字段列和流式附件参考 [FlowReport.java](../src/test/java/io/github/docweavekit/pdf/FlowReport.java)。使用段落级 `justify()`，用 `keepWithNext()` 将标题和正文放在同一页。多份样式按顺序覆盖同名属性。
+
+## 横向布局与排版诊断
+
+```java
+// import static io.github.docweavekit.pdf.Blocks.*;
+row(
+    text("Regional sales").flex(1),
+    text("Q4").width("25%").right()
+).gap(10).alignItems(AlignItems.CENTER);
+```
+
+标签按文字自然宽度排列时用 `row`，等分或按权重分栏时用 `columns`。两者都支持固定宽度、百分比、弹性分配、对齐与间距。[ReportOptions.java](../src/test/java/io/github/docweavekit/pdf/ReportOptions.java) 生成正式 PDF、带辅助线的调试 PDF 和独立的布局 JSON，并演示数字条件样式、表尾汇总和省略号。
+
+发布前运行[视觉回归](../tools/README.md)。权重分栏用 columns，自然宽度标签和弹性项用 row。不要重复读取游标。摘要用 maxLines，确认需要裁剪时再设 fixedHeight。检查空数据下的汇总行。

@@ -44,6 +44,7 @@ public final class PdfList extends Block<PdfList> {
     private Box item(PdfWeave pdf, Styles.Style s, double width, Component value, int index) {
         pdf.out.checkpoint();
         Box body = value.render().measure(pdf,s,positive(width-gutter));
+        if (body == Box.HIDDEN) return body;
         Box label = numbers == null ? null : text(numbers.apply(index)).measure(pdf,s,positive(gutter-gap));
         double baseline = Double.isNaN(body.baseline) ? s.size : body.baseline;
         return new Box(body.h,baseline,(c,x,y) -> {
@@ -58,16 +59,21 @@ public final class PdfList extends Block<PdfList> {
         double height = 0;
         for (Component value : items) {
             Box box = item(pdf,s,w,value,result.size()+1);
+            if (box == Box.HIDDEN) continue;
             height += box.h;
             checkHeight(pdf,height);
             result.add(box);
         }
-        return Box.stack(result,0);
+        return result.isEmpty() ? Box.HIDDEN : Box.stack(result,0);
     }
     @Override void flow(Flow f) {
-        Styles.Style s = style(f.pdf,f.root);
+        Styles.Style s = f.current;
         int index = 0;
-        for (Component value : items)
-            f.add(item(f.pdf,s,s.inner(f.width),value,++index).wrap(s,f.width));
+        for (Component value : items) {
+            Box box = item(f.pdf,s,s.inner(f.width),value,index+1);
+            if (box == Box.HIDDEN) continue;
+            index++;
+            f.add(box.wrap(s,f.width));
+        }
     }
 }

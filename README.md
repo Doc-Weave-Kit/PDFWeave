@@ -6,6 +6,18 @@ Create PDF 1.7 reports from Java components, with a Java 8 API target and **no t
 
 [![Page two of the example, showing two metrics and the monthly trend](examples/overview.png)](examples/output/annual-report.pdf)
 
+## Rows and report diagnostics
+
+```java
+// import static io.github.docweavekit.pdf.Blocks.*;
+row(
+    text("Regional sales").flex(1),
+    text("Q4").width("25%").right()
+).gap(10).alignItems(AlignItems.CENTER);
+```
+
+Use `row` for natural-width labels and `columns` for equally sized or weighted columns. Both accept fixed and percentage slots, flexible widths, alignment and explicit gaps. [ReportOptions.java](src/test/java/io/github/docweavekit/pdf/ReportOptions.java) generates a regular PDF, a PDF with layout guides and a separate JSON trace. It also demonstrates conditional number formatting, a table footer and ellipsis.
+
 ## Shared styles and custom drawing
 
 Statically import `PdfStyle.style` and `Blocks.canvas`. Keep immutable constants in [ReportTheme.java](src/test/java/io/github/docweavekit/pdf/ReportTheme.java) and open each document separately. See [CanvasReport.java](src/test/java/io/github/docweavekit/pdf/CanvasReport.java) for a vector chart and styled table.

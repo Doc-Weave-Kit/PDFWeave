@@ -38,6 +38,21 @@ public final class PdfStyle {
         return result;
     }
 
+    public PdfStyle firstLineIndent(double value) { return set("first-line-indent", Double.toString(value)); }
+    public PdfStyle hangingIndent(double value) { return set("hanging-indent", Double.toString(value)); }
+    public PdfStyle letterSpacing(double value) { return set("letter-spacing", Double.toString(value)); }
+    public PdfStyle wordSpacing(double value) { return set("word-spacing", Double.toString(value)); }
+    public PdfStyle paragraphGap(double value) { return set("paragraph-gap", Double.toString(value)); }
+    public PdfStyle lineHeight(double value) { return set("line-height", Double.toString(value)); }
+    public PdfStyle justifyLimit(double value) { return set("justify-limit", Double.toString(value)); }
+    public PdfStyle underline(boolean value) { return set("underline", Boolean.toString(value)); }
+    public PdfStyle underline() { return underline(true); }
+    public PdfStyle strikeThrough(boolean value) { return set("strike-through", Boolean.toString(value)); }
+    public PdfStyle strikeThrough() { return strikeThrough(true); }
+    public PdfStyle justifyLastLine(boolean value) { return set("justify-last-line", Boolean.toString(value)); }
+    public PdfStyle justifyLastLine() { return justifyLastLine(true); }
+    public PdfStyle superscript() { return set("script","super"); }
+    public PdfStyle subscript() { return set("script","sub"); }
     public PdfStyle justify() { return align("justify"); }
     /** Immutable starting point for a named variant. Chaining never mutates this style. */
     public PdfStyle derive() { return this; }

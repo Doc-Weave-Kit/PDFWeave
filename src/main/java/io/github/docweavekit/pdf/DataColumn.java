@@ -7,12 +7,48 @@ import java.util.Objects;
 import java.util.function.Function;
 
 /** A typed column. The table snapshots its definition at construction. */
-public final class DataColumn<T> {
+public class DataColumn<T> {
     final String title;
     final Function<T,?> getter;
     Column width;
     private PdfStyle style;
     private String pattern;
+    final java.util.List<java.util.function.BiConsumer<Object,Blocks.Cell>> rules = new java.util.ArrayList<>();
+    Function<Object,Component> renderer;
+
+    @FunctionalInterface
+    public interface Getter<T,V> extends Function<T,V> {}
+
+    /** Keep V on the fluent API without changing the original DataColumn<T> signature. */
+    public static final class Typed<T,V> extends DataColumn<T> {
+        Typed(String title, Getter<T,V> getter) { super(title,getter); }
+
+        @SuppressWarnings("unchecked")
+        public Typed<T,V> styleIf(java.util.function.Predicate<? super V> test, PdfStyle change) {
+            Objects.requireNonNull(test);
+            Objects.requireNonNull(change);
+            rules.add((value,cell) -> { if (test.test((V)value)) cell.style(change); });
+            return this;
+        }
+
+        @SuppressWarnings("unchecked")
+        public Typed<T,V> render(Function<? super V,? extends Component> painter) {
+            Objects.requireNonNull(painter);
+            renderer = value -> painter.apply((V)value);
+            return this;
+        }
+        @Override public Typed<T,V> width(double w) { super.width(w); return this; }
+        @Override public Typed<T,V> width(String w) { super.width(w); return this; }
+        @Override public Typed<T,V> auto() { super.auto(); return this; }
+        @Override public Typed<T,V> right() { super.right(); return this; }
+        @Override public Typed<T,V> center() { super.center(); return this; }
+        @Override public Typed<T,V> left() { super.left(); return this; }
+        @Override public Typed<T,V> format(String pattern) { super.format(pattern); return this; }
+        @Override public Typed<T,V> style(PdfStyle first, PdfStyle... rest) {
+            super.style(first,rest);
+            return this;
+        }
+    }
 
     DataColumn(String title, Function<T,?> getter) {
         this.title = Objects.requireNonNull(title);
@@ -46,6 +82,8 @@ public final class DataColumn<T> {
         copy.width = width;
         copy.style = style;
         copy.pattern = pattern;
+        copy.rules.addAll(rules);
+        copy.renderer = renderer;
         return copy;
     }
 
@@ -55,9 +93,13 @@ public final class DataColumn<T> {
                 new DecimalFormat(pattern, DecimalFormatSymbols.getInstance(Locale.ROOT));
         return record -> {
             Object value = getter.apply(record);
-            Blocks.Cell cell = value instanceof Component ? Blocks.cell((Component)value)
+            Object display = renderer != null && value != null
+                    ? Objects.requireNonNull(renderer.apply(value),"Null column component") : value;
+            Blocks.Cell cell = display instanceof Component ? Blocks.cell((Component)display)
                     : Blocks.cell(value == null ? "" : format == null ? value.toString() : format.format(value));
-            return local == null ? cell : cell.style(local);
+            if (local != null) cell.style(local);
+            if (value != null) rules.forEach(rule -> rule.accept(value,cell));
+            return cell;
         };
     }
 }

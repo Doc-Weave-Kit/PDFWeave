@@ -11,8 +11,13 @@ final class PdfOutput {
     private final List<Long> offsets = new ArrayList<>();
     private long pos;
     Runnable check;
+    boolean cancelled;
     long size() { return pos; }
-    void checkpoint() { if (check != null) check.run(); }
+    void checkpoint() {
+        if (check == null) return;
+        try { check.run(); }
+        catch (RuntimeException | Error ex) { cancelled = true; throw ex; }
+    }
 
     PdfOutput(OutputStream out) {
         this.out = out;

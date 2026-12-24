@@ -29,7 +29,29 @@ public final class PdfWeave implements AutoCloseable {
     private long last;
     final long started = System.nanoTime();
     long components, layoutNanos, paintNanos, writeNanos;
-    boolean debug;
+    public enum Debug {
+        BOUNDS, PADDING, BASELINE, FONT, FONT_SIZE, WEIGHT, DIMENSIONS, COORDINATES,
+        IDS, OVERFLOW, BREAKS, CELLS
+    }
+    final EnumSet<Debug> marks = EnumSet.noneOf(Debug.class);
+    LayoutTrace trace;
+    private final Map<String,Blocks.Picture> pictures = new HashMap<>();
+    @FunctionalInterface public interface PictureSource { Blocks.Picture load() throws IOException; }
+
+    /** A new unstyled view of the first resource registered under this document-local key. */
+    public Blocks.Picture picture(String key,PictureSource source) throws IOException {
+        check();
+        Objects.requireNonNull(key);
+        Blocks.Picture shared = pictures.get(key);
+        if (shared == null) {
+            try {
+                shared = Objects.requireNonNull(source.load()).view();
+                pictures.put(key,shared);
+            } catch (IOException | RuntimeException | Error e) { failed=true; throw e; }
+        }
+        return shared.view();
+    }
+    int clipping;
     double atomicLimit = 14400;
     private long layoutStart, previousWork;
     private boolean layingOut;
@@ -93,7 +115,26 @@ public final class PdfWeave implements AutoCloseable {
         return this;
     }
     public PdfStats stats() { return new PdfStats(this,failed ? "aborted" : phase); }
-    public PdfWeave debug(boolean enabled) { debug = enabled; return this; }
+    public PdfWeave debug(boolean enabled) {
+        return enabled ? debug(Debug.BOUNDS,Debug.PADDING,Debug.BASELINE,Debug.IDS) : debug();
+    }
+
+    public PdfWeave debug(Debug... flags) {
+        check();
+        marks.clear();
+        Collections.addAll(marks,flags);
+        return this;
+    }
+
+    public PdfWeave debugLayout(Path path) {
+        check();
+        Path absolute = path.toAbsolutePath().normalize();
+        if (trace!=null || pageCount()!=0 || layingOut || (destination!=null &&
+                absolute.equals(destination.normalize())) || absolute.equals(stage))
+            throw new IllegalArgumentException("Choose a separate layout path before rendering");
+        trace=new LayoutTrace(absolute);
+        return this;
+    }
     public void abort() { failed = true; }
 
     public static PdfWeave open(OutputStream stream) {
@@ -324,6 +365,7 @@ public final class PdfWeave implements AutoCloseable {
         if (embedding) throw new IllegalStateException("Cannot close inside an attachment");
         if (closed) return;
         closed = true;
+        pictures.clear();
         try {
             try (OutputStream ignored = owned) {
                 if (!failed) {
@@ -340,6 +382,7 @@ public final class PdfWeave implements AutoCloseable {
                 return;
             }
             out.checkpoint();
+            if (trace != null) trace.save(out);
             if (stage != null) {
                 try {
                     Files.move(stage,destination,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);

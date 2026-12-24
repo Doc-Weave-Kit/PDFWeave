@@ -13,6 +13,44 @@ import static io.github.docweavekit.pdf.Blocks.Side.*;
 import java.nio.file.*;
 ```
 
+## Rows and report diagnostics
+
+```java
+// import static io.github.docweavekit.pdf.Blocks.*;
+row(
+    text("Regional sales").flex(1),
+    text("Q4").width("25%").right()
+).gap(10).alignItems(AlignItems.CENTER);
+```
+
+Use `row` for natural-width labels and `columns` for equally sized or weighted columns. Both accept fixed and percentage slots, flexible widths, alignment and explicit gaps. [ReportOptions.java](../src/test/java/io/github/docweavekit/pdf/ReportOptions.java) generates a regular PDF, a PDF with layout guides and a separate JSON trace. It also demonstrates conditional number formatting, a table footer and ellipsis.
+
+### Sizing and migration
+
+- `row(...)` or `row(gap, ...)` lays out one atomic horizontal line. Unsized text starts at its natural width and can shrink to wrap. Pictures and canvases with a specified width reserve that width. Other unassigned slots share the remainder. `columns` keeps its original equal or weighted defaults.
+- Use `.basis(fixed(60))`, `.basis(percent(25))` or `.flex(2)` on a child. Text also accepts `.width(60)` or `.width("25%")` for its horizontal slot. Percentages use the width after subtracting gaps. Flexible slots divide the remaining space by weight. Unsatisfiable widths raise a layout error.
+- `alignItems` accepts `AlignItems.START`, `CENTER` or `END`. For spare width use `justifyContent(JustifyContent.SPACE_BETWEEN)`. Other choices are `START`, `CENTER`, `END` and `SPACE_AROUND`. Flex allocation precedes justification.
+- `minWidth`, `maxWidth` and `minHeight` constrain the outer box in points. `fixedHeight` and `maxHeight` opt into atomic measurement and clip excess content and link rectangles. Use ordinary flow for pagination. Conflicting constraints fail.
+- Migration: hidden children no longer create stack gaps or list markers. An explicit `space(0)` still counts. Cosmetic fragment styles preserve parent spacing. Wrap a fragment in `flow(0, ...)` for zero gaps. Text wrap now considers adjacent spans, avoids common CJK punctuation breaks where possible and can move the last lines of a kept block to the following page.
+
+### Typography
+
+- Text and PdfStyle support `firstLineIndent`, `hangingIndent` (continuation lines), `letterSpacing`, `wordSpacing` and `paragraphGap` in nonnegative points. `lineHeight(1.4)` is a positive multiplier. Explicit paragraph boundaries add extra space except at the start of a page.
+- `text(value).maxLines(2).ellipsis()` fits U+2026 on the last visible line when possible. Without ellipsis the extra lines are dropped. Use `justifyLastLine()` to stretch final lines too. `justifyLimit(3)` caps additional space per gap at 3 pt.
+- `rich().strikeThrough("old").underline("new").add(" m").superscript("2")` decorates individual runs. Use `subscript("2")` for subscripts. Use the parameterless methods on Text or PdfStyle for a whole block.
+
+### Table rules
+
+- `column("Amount", Sale::amount).right().styleIf(v -> v < 0, NEGATIVE).render(v -> text(v.toString()))` binds rules to the getter value type. Chain directly from a method reference or lambda, or use a `DataColumn.Getter<T,V>`. Null values become blank cells and skip rules and renderers. A renderer takes precedence over numeric formatting. Without a renderer, Component values still render directly.
+- `columnStyle(NUMBER, 1, 3)` uses zero-based physical indices in body and summary rows. The first column owns a spanning cell. The order is theme, section defaults, stripe, columnStyle, individual column or cell styling, then matching typed conditions in declaration order. A component may override inherited typography.
+- `footer(cell("Total").colspan(2),cell("42"))` adds a summary after the last data row, once. A footer group can move to a continuation page with the normal header policy. Spans cannot cross sections. With zero records the header remains visible, `empty(text("No records"))` fills a single spanning cell if configured and the footer is omitted.
+
+### Diagnostics and resource lifetime
+
+- `pdf.debug(true)` keeps the standard guides. Select any combination with `pdf.debug(PdfWeave.Debug.BOUNDS, PdfWeave.Debug.CELLS)`. Other flags are PADDING, BASELINE, FONT, FONT_SIZE, WEIGHT, DIMENSIONS, COORDINATES, IDS, OVERFLOW and BREAKS. Debug labels are short ASCII annotations over the drawing. Use the JSON trace for full labels.
+- `pdf.debugLayout(path)` before the first page records a UTF-8 sidecar with physical pages, break reasons, parent indices, labels, cell positions, fonts, dimensions and vertical overflow. Geometry uses points from the top left. It retains diagnostic metadata in memory until close. Choose a path separate from the PDF. The two files are published separately.
+- `pdf.picture("brand", () -> svg(path)).width(80)` returns an independent unstyled view. The first loader per document key supplies the underlying SVG or bitmap. Apply sizing after loading. References are released on close. Theme indices and fallback glyph caches belong to one writer.
+
 ## Shared styles and custom drawing
 
 Statically import `PdfStyle.style` and `Blocks.canvas`. Keep immutable constants in [ReportTheme.java](../src/test/java/io/github/docweavekit/pdf/ReportTheme.java) and open each document separately. See [CanvasReport.java](../src/test/java/io/github/docweavekit/pdf/CanvasReport.java) for a vector chart and styled table.
@@ -63,7 +101,7 @@ pdf.page(Page.a4().add(flow(8,
 
 ### Layout rules
 
-- A flow reserves its padding and paints its background and borders on every fragment. Nested flows share the same physical page. Columns, stacks, cells, list items, trees and canvases remain atomic. A plain fragment forwards children with the parent's gap. A styled fragment groups them with zero internal gap. Use an explicit flow to choose the gap.
+- A flow reserves its padding and paints its background and borders on every fragment. Nested flows share the same physical page. Columns, stacks, cells, list items, trees and canvases remain atomic. Plain and styled fragments inherit the parent gap. Use an explicit flow to choose the gap.
 - `keepTogether()` measures a block as a unit. `keepWithNext()` keeps the final fragment with the first part of the next sibling. Explicit breaks override that request. Leading, repeated and trailing breaks produce no extra pages. Automatic pages and atomic containers reject manual breaks.
 - `orphans(n)` sets the minimum lines before a paragraph split, `widows(n)` the minimum after it. Both default to 1. A complete short paragraph can still fit. Impossible constraints fail with an exception. Use `.id("sales")` for readable height errors. Table overflow includes the physical page, one-based body row, header height and required and available space.
 - `paragraph(...)` starts a fresh paragraph without inserting an empty line. Its inherited text properties and alignment apply until the next paragraph. The outer text controls padding, decorations, extra line gap and pagination. Use separate text blocks for independent boxes. A paragraph can contain bold runs and links. Justification adjusts both glyph positions and link hit areas.
@@ -308,7 +346,7 @@ pdf.theme(report).page(Page.a4().add(text("Summary").role("heading"),
 | `border`, `border-{side}` | Solid shorthand such as `1 solid #008877` or `none`. Border lines sit on the box boundary. |
 | `border-style`, `border-color`, `border-width` | Single value, also `border-left-color` and other sides. Styles are solid, none and hidden. Color alone leaves an initially hidden border hidden. |
 | `line-gap`, `white-space` | Nonnegative extra spacing and wrapping mode (normal or nowrap). |
-| `border-radius`, `min-width`, `max-width` | Corner radius. Width limits apply to tree nodes only. |
+| `border-radius`, `min-width`, `max-width` | Corner radius. Width limits apply to blocks and tree nodes. |
 | `tree` | `tree-direction`, `tree-align`, `node-align`, `level-align`, `level-gap`, `sibling-gap`, `node-width`, `min-node-height` |
 | `connector` | `line-type` (orthogonal, straight, curve, none), `stroke`, `stroke-width`, `stroke-radius`, `stroke-dasharray` (none, `4 3`) |
 | `connector` | `arrow-start`, `arrow-end`, `arrow-size`, `arrow-length`, `arrow-width`, `arrow-color`, `arrow-gap` |

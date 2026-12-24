@@ -12,7 +12,7 @@ import java.util.regex.*;
 import java.util.zip.InflaterInputStream;
 
 final class PaginationChecks {
-    private static List<String> pages(Page page) throws Exception {
+    static List<String> pages(Page page) throws Exception {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (PdfWeave pdf = PdfWeave.open(bytes)) { pdf.page(page); }
         String doc = validate(bytes.toByteArray());

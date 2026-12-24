@@ -74,3 +74,17 @@ Statically import `PdfStyle.style` and `Blocks.canvas`. Keep immutable constants
 - Drawing uses local points from top left, increasing right and down. Use `width`, `height`, `line`, `fillRect`, `strokeRect`, `fillRoundRect`, `fillCircle`, `strokeCircle`, `text`, `image` or Java2D shapes. `measureText(text, style)` returns the widest unwrapped line without padding. Scoped `translate`, `scale`, `rotate(degrees,x,y,body)` and `clip` restore graphics state. Positive angles rotate clockwise. Drawing expires when the painter returns.
 
 Follow [FlowReport.java](../src/test/java/io/github/docweavekit/pdf/FlowReport.java) for flow, paragraph justification, typed columns and streaming attachments. Use paragraph-level `justify()` and `keepWithNext()` on headings. Later styles override matching properties.
+
+## Rows and report diagnostics
+
+```java
+// import static io.github.docweavekit.pdf.Blocks.*;
+row(
+    text("Regional sales").flex(1),
+    text("Q4").width("25%").right()
+).gap(10).alignItems(AlignItems.CENTER);
+```
+
+Use `row` for natural-width labels and `columns` for equally sized or weighted columns. Both accept fixed and percentage slots, flexible widths, alignment and explicit gaps. [ReportOptions.java](../src/test/java/io/github/docweavekit/pdf/ReportOptions.java) generates a regular PDF, a PDF with layout guides and a separate JSON trace. It also demonstrates conditional number formatting, a table footer and ellipsis.
+
+Before release, run [visual checks](../tools/README.md). Keep columns for weighted grids, use row for labels and flex items. Avoid collecting a cursor twice. Use maxLines for summaries and fixedHeight only for intentional clipping. Check footer placement with empty input.

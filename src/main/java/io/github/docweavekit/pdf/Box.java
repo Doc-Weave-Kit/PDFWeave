@@ -5,6 +5,7 @@ import io.github.docweavekit.pdf.Styles.Style;
 import java.util.*;
 
 final class Box {
+    static final Box HIDDEN = new Box(0,(c,x,y) -> {});
     interface Paint {
         void draw(Canvas c, double x, double y);
     }
@@ -28,21 +29,27 @@ final class Box {
     }
 
     Box shift(double dx, double dy) {
+        if (this == HIDDEN) return this;
         if (dx == 0 && dy == 0) return this;
         return new Box(h, baseline, (c, x, y) -> draw(c, x + dx, y + dy));
     }
 
     Box wrap(Style s, double w) {
+        if (this == HIDDEN) return this;
         double height = s.height(h);
         return new Box(
                 height,
                 baseline + s.offset(height, h),
                 (c, x, y) -> {
+                    c.enter(s,x,y,w,height,h,null);
                     if (s.radius > 0) c.panel(s, x, y, w, height);
                     else c.fill(s.bg, x, y, w, height);
-                    draw(c, x + s.pad[3], y + s.offset(height, h));
+                    double left=x+s.pad[3], top=y+s.offset(height,h);
+                    if (s.fixedHeight>0 || s.maxHeight>0)
+                        c.clipped(left,y+s.pad[0],s.inner(w),height-s.pad[0]-s.pad[2],()->draw(c,left,top));
+                    else draw(c,left,top);
                     if (s.radius == 0) c.edges(s, x, y, w, height);
-                    if (c.pdf.debug) c.bounds(s,x,y,w,height,h,baseline);
+                    c.leave(s,x,y,w,height,h,baseline,null);
                 });
     }
 
