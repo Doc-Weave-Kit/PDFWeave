@@ -15,6 +15,66 @@ import javax.imageio.ImageIO;
 /** Code-only component factories. All lengths are PDF points. */
 public final class Blocks {
     private Blocks() {}
+    public static PdfList list(Iterable<? extends Component> items) { return new PdfList(items); }
+    public static PdfList list(Component... items) { return list(Arrays.asList(items)); }
+    public static CanvasBlock canvas(double height, java.util.function.Consumer<Drawing> painter) {
+        return new CanvasBlock(height,painter);
+    }
+    public static final class CanvasBlock extends Block<CanvasBlock> {
+        final double height;
+        final java.util.function.Consumer<Drawing> painter;
+        CanvasBlock(double height, java.util.function.Consumer<Drawing> painter) {
+            super("canvas");
+            this.height = positive(height);
+            this.painter = Objects.requireNonNull(painter);
+        }
+        Box content(PdfWeave pdf, Style style, double width) {
+            return new Box(height,(c,x,y) -> new Drawing(c,style,width,height).paint(x,y,painter));
+        }
+    }
+
+    public static <T> Sequence each(Iterable<T> items, java.util.function.Function<? super T,Component> map) {
+        return new Sequence(() -> new Iterator<Component>() {
+            final Iterator<T> input = items.iterator();
+            public boolean hasNext() { return input.hasNext(); }
+            public Component next() { return map.apply(input.next()); }
+        });
+    }
+    public static Sequence fragment(Component... children) { return new Sequence(Arrays.asList(children)); }
+    public static Sequence when(boolean show, java.util.function.Supplier<Component> child) {
+        return show ? fragment(child.get()) : fragment();
+    }
+    public static final class Sequence extends Block<Sequence> {
+        private final Iterable<Component> items;
+        Sequence(Iterable<Component> items) { super("fragment"); this.items = items; }
+        Box content(PdfWeave pdf, Style s, double width) {
+            List<Box> result = new ArrayList<>();
+            for (Component item : items) {
+                pdf.out.checkpoint();
+                result.add(item.render().measure(pdf,s,width));
+            }
+            return Box.stack(result,0);
+        }
+        @Override void flow(Flow f) {
+            for (Component item : items) {
+                f.pdf.out.checkpoint();
+                f.pdf.components++;
+                item.render().flow(f);
+            }
+        }
+    }
+
+    public static Column[] columnsOf(Column... values) {
+        return Arrays.stream(values).filter(Objects::nonNull).toArray(Column[]::new);
+    }
+    public static <T> Column[] columnsOf(Iterable<T> items, java.util.function.Function<T,Column> map) {
+        List<Column> columns = new ArrayList<>();
+        for (T item : items) {
+            Column col = map.apply(item);
+            if (col != null) columns.add(col);
+        }
+        return columns.toArray(new Column[0]);
+    }
 
     static double positive(double v) {
         if (!(v > 0 && Double.isFinite(v)))
@@ -74,13 +134,20 @@ public final class Blocks {
     public abstract static class Block<B extends Block<B>> extends Padded<B> implements Component {
         final String element;
         String classes = "";
+        private PdfStyle inline;
+
+        @SuppressWarnings("unchecked")
+        public B style(PdfStyle value) {
+            inline = value;
+            return (B)this;
+        }
 
         Block(String element) {
             this.element = element;
         }
 
         @SuppressWarnings("unchecked")
-        public B css(String classes) {
+        public B role(String classes) {
             this.classes = classes;
             return (B) this;
         }
@@ -91,6 +158,7 @@ public final class Blocks {
 
         Style style(PdfWeave pdf, Style parent) {
             Style s = pdf.styles.resolve(parent, element, classes);
+            if (inline != null) inline.apply(s);
             applyPadding(s);
             return s;
         }
@@ -264,6 +332,7 @@ public final class Blocks {
                 Fonts.Face face = pdf.fonts.get(st.family, st.bold, st.italic);
                 String value = r.normalized();
                 for (int i = 0; i < value.length(); ) {
+                    if ((i & 255) < 2) pdf.out.checkpoint();
                     int cp = value.codePointAt(i);
                     i += Character.charCount(cp);
                     if (cp == 10) {
@@ -292,6 +361,7 @@ public final class Blocks {
                 st.dx = r.dx;
                 st.dy = r.dy;
                 for (int pos = 0; pos < value.length(); ) {
+                    if ((pos & 255) < 2) pdf.out.checkpoint();
                     int cp = value.codePointAt(pos);
                     pos += Character.charCount(cp);
                     if (cp != '\n') {
@@ -648,7 +718,7 @@ public final class Blocks {
             this.value = value;
         }
 
-        public Cell css(String classes) {
+        public Cell role(String classes) {
             this.classes = classes;
             return this;
         }

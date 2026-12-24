@@ -199,6 +199,7 @@ final class Fonts {
             ByteBuffer map = ByteBuffer.allocate(2 * (glyphs.size() + 1));
             map.putShort((short) 0);
             for (int j = 0; j < glyphs.size(); j++) {
+                out.checkpoint();
                 Glyph g = glyphs.get(j);
                 widths.append(g.width).append(' ');
                 map.putShort((short) g.gid);

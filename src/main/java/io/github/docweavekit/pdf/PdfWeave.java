@@ -24,15 +24,68 @@ public final class PdfWeave implements AutoCloseable {
     private final int tree;
     private boolean closed, failed;
 
+    private Path stage, destination;
+    private java.util.function.Consumer<PdfStats> progress;
+    private long last;
+    final long started = System.nanoTime();
+    long components, layoutNanos, paintNanos, writeNanos;
+    boolean debug;
+    private String phase = "rendering";
+
     public static PdfWeave open(Path file) throws IOException {
-        OutputStream stream = new BufferedOutputStream(Files.newOutputStream(file));
+        Path target = file.toAbsolutePath();
+        Path temp = Files.createTempFile(target.getParent(), ".pdfweave-", ".part");
         try {
-            return new PdfWeave(stream, true);
-        } catch (RuntimeException ex) {
-            stream.close();
-            throw ex;
+            OutputStream stream = new BufferedOutputStream(Files.newOutputStream(temp));
+            try {
+                PdfWeave pdf = new PdfWeave(stream,true);
+                pdf.stage = temp;
+                pdf.destination = target;
+                return pdf;
+            } catch (RuntimeException | Error failure) {
+                try { stream.close(); } catch (IOException e) { failure.addSuppressed(e); }
+                throw failure;
+            }
+        } catch (IOException | RuntimeException | Error failure) {
+            try { Files.deleteIfExists(temp); } catch (IOException e) { failure.addSuppressed(e); }
+            throw failure;
         }
     }
+
+    @FunctionalInterface public interface Report { void render(PdfWeave pdf) throws IOException; }
+
+    /** The callback's entire lifetime participates in publication. */
+    public static PdfStats write(Path file, Report report) throws IOException {
+        PdfWeave pdf = open(file);
+        try (PdfWeave document = pdf) {
+            try { report.render(document); }
+            catch (IOException | RuntimeException | Error failure) {
+                document.failed = true;
+                throw failure;
+            }
+        }
+        return pdf.stats();
+    }
+
+    public PdfWeave cancellationCheck(Runnable check) {
+        check();
+        Runnable action = Objects.requireNonNull(check);
+        out.check = () -> {
+            try { action.run(); }
+            catch (RuntimeException | Error ex) { failed = true; throw ex; }
+        };
+        out.checkpoint();
+        return this;
+    }
+
+    public PdfWeave progress(java.util.function.Consumer<PdfStats> listener) {
+        check();
+        progress = Objects.requireNonNull(listener);
+        return this;
+    }
+    public PdfStats stats() { return new PdfStats(this,failed ? "aborted" : phase); }
+    public PdfWeave debug(boolean enabled) { debug = enabled; return this; }
+    public void abort() { failed = true; }
 
     public static PdfWeave open(OutputStream stream) {
         return new PdfWeave(stream, false);
@@ -43,7 +96,8 @@ public final class PdfWeave implements AutoCloseable {
         out = new PdfOutput(stream);
         tree = out.reserve();
         fonts = new Fonts(out);
-        styles.parse("span.bold { font-weight:bold; } span.link { color:#006eab; }");
+        styles.add(Theme.theme().role("bold", PdfStyle.style().bold(true))
+                .role("link", PdfStyle.style().color("#006eab")));
         info.put("Producer", "PdfWeave");
     }
 
@@ -53,20 +107,18 @@ public final class PdfWeave implements AutoCloseable {
 
     public PdfWeave property(String key, String value) {
         check();
-        if (!key.matches("[A-Za-z][A-Za-z0-9_-]{0,79}"))
-            throw new IllegalArgumentException("Invalid metadata key");
+        if (key == null || value == null || !key.matches("[A-Za-z][A-Za-z0-9_-]{0,79}")) {
+            failed = true;
+            throw new IllegalArgumentException("Invalid metadata");
+        }
         info.put(key, Objects.requireNonNull(value));
         return this;
     }
 
-    public PdfWeave scss(String source) {
+    public PdfWeave theme(Theme theme) {
         check();
-        styles.parse(source);
+        styles.add(theme);
         return this;
-    }
-
-    public PdfWeave scss(Path file) throws IOException {
-        return scss(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
     }
 
     public PdfWeave font(String alias, Path file) throws IOException {
@@ -75,16 +127,36 @@ public final class PdfWeave implements AutoCloseable {
 
     public PdfWeave font(String alias, Path file, int faceIndex) throws IOException {
         check();
-        fonts.register(alias, file, faceIndex);
+        out.checkpoint();
+        try { fonts.register(alias, file, faceIndex); }
+        catch (IOException | RuntimeException | Error e) { failed = true; throw e; }
+        out.checkpoint();
         return this;
     }
 
     public PdfWeave attach(Path path) throws IOException {
-        return attach(path.getFileName().toString(), Files.readAllBytes(path));
+        check();
+        try (InputStream input = Files.newInputStream(path)) {
+            ByteArrayOutputStream data = new ByteArrayOutputStream();
+            byte[] buffer = new byte[32768];
+            for (int n; (n=input.read(buffer)) != -1;) {
+                out.checkpoint();
+                data.write(buffer,0,n);
+            }
+            return attach(path.getFileName().toString(), data.toByteArray());
+        } catch (IOException | RuntimeException | Error e) {
+            failed = true;
+            throw e;
+        }
     }
 
     public PdfWeave attach(String filename, byte[] data) {
         check();
+        try { return embedFile(filename,data); }
+        catch (RuntimeException | Error e) { failed = true; throw e; }
+    }
+
+    private PdfWeave embedFile(String filename, byte[] data) {
         if (filename.trim().isEmpty()
                 || filename.contains("/")
                 || filename.contains("\\")
@@ -111,11 +183,18 @@ public final class PdfWeave implements AutoCloseable {
     public PdfWeave page(Page page) {
         check();
         try {
+            out.checkpoint();
+            long start = System.nanoTime(), previous = paintNanos+writeNanos;
             Flow f = new Flow(this, page);
-            for (Component item : page.body) item.render().flow(f);
+            for (Component item : page.body) {
+                out.checkpoint();
+                components++;
+                item.render().flow(f);
+            }
             f.emit();
+            layoutNanos += System.nanoTime()-start-(paintNanos+writeNanos-previous);
             return this;
-        } catch (RuntimeException ex) {
+        } catch (RuntimeException | Error ex) {
             failed = true;
             throw ex;
         }
@@ -126,6 +205,7 @@ public final class PdfWeave implements AutoCloseable {
     }
 
     void emit(Canvas c, double w, String name) {
+        long start = System.nanoTime();
         int contents = out.stream("", bytes(c.ops.toString()), true);
         int page =
                 out.object(
@@ -145,6 +225,11 @@ public final class PdfWeave implements AutoCloseable {
                                 + c.annots
                                 + "] >>");
         pages.add(page);
+        writeNanos += System.nanoTime()-start;
+        if (progress != null && (pages.size() == 1 || System.nanoTime()-last >= 100000000L)) {
+            last = System.nanoTime();
+            progress.accept(stats());
+        }
         if (name != null && name.startsWith("@"))
             throw new IllegalArgumentException("Reserved anchor prefix");
         if (name != null) addAnchor(name, page);
@@ -176,7 +261,7 @@ public final class PdfWeave implements AutoCloseable {
         }
         fonts.finish();
         StringBuilder kids = new StringBuilder();
-        for (int id : pages) kids.append(ref(id)).append(' ');
+        for (int id : pages) { out.checkpoint(); kids.append(ref(id)).append(' '); }
         out.object(tree, "<< /Type /Pages /Count " + pages.size() + " /Kids [" + kids + "] >>");
         StringBuilder names = new StringBuilder();
         if (!files.isEmpty()) {
@@ -202,8 +287,36 @@ public final class PdfWeave implements AutoCloseable {
     public void close() throws IOException {
         if (closed) return;
         closed = true;
-        try (OutputStream ignored = owned) {
-            if (!failed) finish();
+        try {
+            try (OutputStream ignored = owned) {
+                if (!failed) {
+                    phase = "finalizing";
+                    if (progress != null) progress.accept(stats());
+                    out.checkpoint();
+                    long start = System.nanoTime();
+                    finish();
+                    writeNanos += System.nanoTime()-start;
+                }
+            }
+            if (failed) {
+                if (stage != null) Files.deleteIfExists(stage);
+                return;
+            }
+            out.checkpoint();
+            if (stage != null) {
+                try {
+                    Files.move(stage,destination,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException | FileAlreadyExistsException ex) {
+                    Files.move(stage,destination,StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+            phase = "completed";
+        } catch (IOException | RuntimeException | Error failure) {
+            failed = true;
+            if (stage != null) {
+                try { Files.deleteIfExists(stage); } catch (IOException e) { failure.addSuppressed(e); }
+            }
+            throw failure;
         }
     }
 }

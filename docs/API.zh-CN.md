@@ -2,7 +2,7 @@
 
 [中文首页](../README.zh-CN.md) · [English](API.md) · [AI 指南](AI-GUIDE.zh-CN.md)
 
-[文档](#文档) · [组件](#组件) · [页面](#页面) · [富文本](#富文本) · [分叉树](#分叉树) · [表格](#表格) · [SCSS](#scss) · [字体](#字体) · [图片](#图片) · [SVG](#svg) · [附件](#附件) · [流式输出](#流式输出)
+[文档](#文档) · [组件](#组件) · [页面](#页面) · [富文本](#富文本) · [分叉树](#分叉树) · [表格](#表格) · [Theme](#theme) · [字体](#字体) · [图片](#图片) · [SVG](#svg) · [附件](#附件) · [流式输出](#流式输出)
 
 示例默认导入以下类型。所有长度都以 PDF 点计，72 点为一英寸。物理页面左上角是原点，向右、向下为正。构建器可变，每个请求独立创建文档，不要在并发请求间修改共享组件。
 
@@ -17,10 +17,10 @@ import java.nio.file.*;
 
 | 接口 | 行为 |
 | --- | --- |
-| `PdfWeave.open(Path file)` | 新建或覆盖文件。父目录应已存在。文档管理并关闭文件流。 |
+| `PdfWeave.open(Path file)` | 父目录应已存在。先在同目录暂存，成功关闭后再发布。 |
 | `PdfWeave.open(OutputStream out)` | 直接写入空流。关闭文档会刷新流，调用者负责关闭流。 |
 | `property(String key, String value)` | 写入 PDF Info 字典。常用键有 Title、Author、Subject、Keywords、Creator。支持 Unicode 值，自定义键满足 `[A-Za-z][A-Za-z0-9_-]{0,79}`，重名覆盖。 |
-| `scss(Path)`、`scss(String source)` | 追加 UTF-8 外部样式文件或源码，影响后续页面。 |
+| `theme(Theme)` | 追加 Java 主题，影响后续页面。 |
 | `font(String alias, Path file[, int faceIndex])` | 用唯一别名注册字体，集合下标从 0 开始。 |
 | `attach(Path)`、`attach(String filename, byte[] data)` | 先注册附件再创建链接。文件名唯一且不能含路径分隔符。 |
 | `page(Page section)` | 立即排版并输出，返回当前文档。一个固定尺寸分节可能产生多页。 |
@@ -30,8 +30,8 @@ import java.nio.file.*;
 ```java
 try (PdfWeave pdf = PdfWeave.open(Paths.get("daily.pdf"))) {
     pdf.property("Title", "Daily dispatch").property("CostCenter", "EU-14")
-       .scss(Paths.get("examples/report.scss"))
-       .page(Page.auto(450).add(text("Summary").css("title")));
+       .theme(Theme.theme().role("title", PdfStyle.style().size(22).bold(true)))
+       .page(Page.auto(450).add(text("Summary").role("title")));
 }
 ```
 
@@ -41,8 +41,8 @@ try (PdfWeave pdf = PdfWeave.open(Paths.get("daily.pdf"))) {
 
 ```java
 static Component tile(String team, int count) {
-    return () -> stack(5, text(team).css("label"),
-        text(Integer.toString(count)).css("number")).css("panel");
+    return () -> stack(5, text(team).role("label"),
+        text(Integer.toString(count)).role("number")).role("panel");
 }
 
 static Component dashboard() {
@@ -59,7 +59,7 @@ static Component dashboard() {
 | `columns(double gap, Component... children)` | 任意数量等宽栏，顶部对齐，高度取最高栏。后面的正文块恢复整行宽度。 |
 | `columns(double[] weights, double gap, Component... children)` | 先减去栏间距，再按正权重分配剩余宽度。每栏对应一个权重。 |
 | `space(double height)` | 占位空间，与所在容器的间距叠加。 |
-| `block.css(String classes)` | 替换类名列表，例如 `"panel dark"`。类名前不加点。适用于文字、组合、占位、图片、表格和树。 |
+| `block.role(String classes)` | 替换类名列表，例如 `"panel dark"`。类名前不加点。适用于文字、组合、占位、图片、表格和树。 |
 
 组合块整体排版。长文本和长表直接放进 `Page.add`，才能自动跨页。分栏内容不会自动续排到下一栏。
 
@@ -72,7 +72,7 @@ static Component dashboard() {
 | `Page.auto(double width)` | 按内容计算单页高度，包含页眉、页脚、页边距和浮层范围。超过限制时抛错。 |
 | `margin(double)`、`gap(double)` | 统一页边距默认 32，块间距默认 8，均可设为 0。 |
 | `add(Component...)` | 按顺序追加正文组件，可以多次调用。 |
-| `css(String classes)` | 设置页面背景和继承的排版属性，页面几何由 Java 方法指定。 |
+| `role(String classes)` | 设置页面背景和继承的排版属性，页面几何由 Java 方法指定。 |
 | `anchor(String name)` | 指向分节的第一个物理页。名称唯一、区分大小写，保留 `@` 前缀。 |
 | `header(IntFunction<Component>)`、`footer(IntFunction<Component>)` | 为每一物理页调用一次，参数为从 1 开始的全局页码。自动测量和预留空间，省略即不显示。 |
 | `cover(Blocks.Picture)` | 图片等比缩放铺满，超出部分居中裁切。背景自身不增加正文高度。 |
@@ -80,11 +80,11 @@ static Component dashboard() {
 
 ```java
 pdf.page(Page.fixed(612, 792).cover(image(Paths.get("cover.jpg")))
-    .at(42, 96, 480, text("Operations").css("title")));
+    .at(42, 96, 480, text("Operations").role("title")));
 pdf.page(Page.a4().anchor("detail")
     .header(n -> text("Operations / EU"))
     .footer(n -> columns(10, rich().page("Cover", 1),
-                         text("Page " + (n - 1)).css("right")))
+                         text("Page " + (n - 1)).role("right")))
     .add(text("Results")));
 ```
 
@@ -98,7 +98,7 @@ pdf.page(Page.a4().anchor("detail")
 | --- | --- |
 | `add(String)` | 保留换行，制表符替换为四个空格。 |
 | `span(String value, String classes)` | 指定局部类名，可变更字体、颜色和背景。 |
-| `bold(String)` | 创建 `span.bold` 片段。 |
+| `bold(String)` | 创建 `bold` 片段。 |
 | `link(String label, String url)` | 有主机名的 HTTP 或 HTTPS 绝对地址。 |
 | `jump(String label, String name)` | 文档内部命名跳转，可先引用后声明。 |
 | `page(String label, int pageNumber)` | 从 1 开始的物理页码。内容可能增减时优先使用命名锚点。 |
@@ -127,7 +127,7 @@ Blocks.Picture icon = svg(Paths.get("examples/badge.svg")).width(18).offset(-1, 
 
 ## 分叉树
 
-[Java 源码](../src/test/java/io/github/docweavekit/pdf/LayoutExamples.java) · [样式表](../examples/layout.scss) · [三页效果对照](../examples/output/layout.pdf)
+[Java 源码](../src/test/java/io/github/docweavekit/pdf/LayoutExamples.java) · [ReportTheme.java](../src/test/java/io/github/docweavekit/pdf/ReportTheme.java) · [三页效果对照](../examples/output/layout.pdf)
 
 ```java
 Tree.Node review = node("In review", 42).noWrap()
@@ -144,7 +144,7 @@ Tree flow = tree(node("Requests", review,
 
 | API | 用法 |
 | --- | --- |
-| `tree(root)`、`node(label, children...)` | 树可以放入任意组件容器。用 `Node.add(...)` 追加子节点。也可以传入标签加 `Number` 或一个 `Component`。树和节点都可通过 `css(classes)` 选择样式。 |
+| `tree(root)`、`node(label, children...)` | 树可以放入任意组件容器。用 `Node.add(...)` 追加子节点。也可以传入标签加 `Number` 或一个 `Component`。树和节点都可通过 `role(classes)` 选择样式。 |
 | `direction(...)` | 默认 `TOP_DOWN`，还可以用 `BOTTOM_UP`、`LEFT_RIGHT`、`RIGHT_LEFT`。文字保持正向。 |
 | `align(...)`、`nodeAlign(...)` | 前者控制整树在容器中的位置，后者控制节点在各自子树内的位置。默认都是 `CENTER`。节点的 `LEFT`、`RIGHT` 对于纵向树表示靠左、靠右，对于横向树表示靠上、靠下。 |
 | `levelAlign(...)` | 在同层内沿生长方向对齐，支持 `START`、`MIDDLE`（默认）、`END`。节点内文字默认水平、垂直居中。 |
@@ -164,7 +164,7 @@ Tree flow = tree(node("Requests", review,
 `table(double... weights)` 按比例分列，例如 `table(2, 1, 1)` 第一列占可用宽度的一半。
 
 ```java
-Table t = table(2, 1, 1).css("ledger").repeatHeader(true)
+Table t = table(2, 1, 1).role("ledger").repeatHeader(true)
     .header(cell("Team").rowspan(2), cell("Requests").colspan(2))
     .header("Closed", "Open")
     .row(cell("Service"), cell("30"), cell("2").background("#ffead7"))
@@ -182,7 +182,7 @@ pdf.page(Page.a4().add(t));
 | `cells(String...)` | 返回 `Blocks.Cell[]`，适合在映射器里使用。 |
 | `cell(String)`、`cell(Component)` | 单元格可以容纳文字、图片、嵌套表格或组合组件。 |
 | `colspan(int)`、`rowspan(int)` | 正整数，包含当前格。后续行跳过已经占用的列。 |
-| `Cell.css(String)` | 设置表头 th 或普通格 td 的类名。 |
+| `Cell.role(String)` | 设置表头 th 或普通格 td 的类名。 |
 | `background(String)` | 覆盖背景色，transparent 清空背景。 |
 | `border(boolean, Side...)` | 设置选定边的显隐，不传方向表示四边。后一次设置覆盖同一条边。 |
 
@@ -209,33 +209,31 @@ Table exact = table(fixed(80), fixed(160)).width(240).row("Item", "Amount");
 - `width(pt)` 固定表格外宽。`widthPercent(p)` 相对所在容器的可用宽度计算，取值 `0 < p <= 100`。最后一次设置生效。默认靠左，`center()` 让各页片段居中。
 - 可逐列传入或传 `Column[]`。百分比的基数为扣除表格左右内边距后的网格宽。上例可用宽 500 时，表格外宽 450，内部网格宽 400，四列依次为 80、100、200、20。最多一个 `auto()`，剩余宽度必须大于零，不需要遍历数据。
 - 没有 `auto()` 时各列必须恰好占满网格。纯百分比列之和必须为 100。含固定列且未指定表格宽度时，网格宽为固定列之和除以剩余比例。其余情况默认占满可用宽度。表格不能超出容器。
-- 所有块、节点和单元格都支持 `padding(all)`、`padding(上下, 左右)`、`padding(上, 右, 下, 左)` 和 `paddingTop/Right/Bottom/Left(pt)`。表格的 padding 位于每页网格四周。`cellPadding(...)` 和 `cellPaddingTop/Right/Bottom/Left(pt)` 同时设置表头及正文单元格。每一边单独覆盖，优先顺序为单元格内联、表格单元格默认值、SCSS。
-- 默认同一行内未跨行的文字单元格对齐首行基线。行高按基线上下各自最大需求计算，计入内边距。跨行或无基线的内容默认垂直居中。可以用 SCSS 的 `vertical-align` 另行指定。仅需视觉补偿时用小幅偏移。
+- 所有块、节点和单元格都支持 `padding(all)`、`padding(上下, 左右)`、`padding(上, 右, 下, 左)` 和 `paddingTop/Right/Bottom/Left(pt)`。表格的 padding 位于每页网格四周。`cellPadding(...)` 和 `cellPaddingTop/Right/Bottom/Left(pt)` 同时设置表头及正文单元格。每一边单独覆盖，优先顺序为单元格内联、表格单元格默认值、Theme。
+- 默认同一行内未跨行的文字单元格对齐首行基线。行高按基线上下各自最大需求计算，计入内边距。跨行或无基线的内容默认垂直居中。可以用 Theme 的 `vertical-align` 另行指定。仅需视觉补偿时用小幅偏移。
 
-## SCSS
+## Theme
 
-`scss(Paths.get("report.scss"))` 加载 UTF-8 文件。字符串重载接收源码。变量在当前文档中生效，先定义后引用。支持单行和块注释、逗号列表、嵌套后代选择器、`&`、通配符、元素和多个类名。类优先于元素，同等优先级后写覆盖，最后应用单元格内联属性。
+样式与主题均不可变。按调用顺序逐属性覆盖，后定义的主题优先。可继承的文字属性先来自父组件，再应用元素和角色定义、块内联样式及显式内边距。用 `derive` 复用样式，`bold(false)`、`wrap(false)` 可显式关闭。角色是普通名字，`within` 限定祖先角色。
 
-```scss
-$rule: #cad9d7;
-.ledger {
-  td, th { padding: 6 8; border: 0.5 solid $rule; }
-  th { background-color: #10334a; color: white; }
-  td {
-    &.total { font-weight: bold; text-align: right; }
-    &.branch { border-style: none; border-top-style: solid; }
-  }
-}
+```java
+PdfStyle base = PdfStyle.style().color("#112f45").size(12);
+Theme report = Theme.theme()
+    .element("page", base)
+    .role("heading", base.derive(PdfStyle.style().size(22).bold(true)))
+    .within("ledger", "td", "amount", PdfStyle.style().set("text-align", "right"));
+pdf.theme(report).page(Page.a4().add(text("Summary").role("heading"),
+    text("Details").style(base.bold(false))));
 ```
 
-| 选择器 | 范围 |
+| 元素 | 范围 |
 | --- | --- |
 | `page` | 页面背景和可继承文字属性 |
 | `stack`、`columns`、`space`、`image`、`table`、`text` | 块级外观和文字样式 |
-| `tree`、`node`、`connector` | 树容器、节点、连线。节点和连线选择器均直接位于树选择器下。 |
+| `tree`、`node`、`connector` | 树容器、节点、连线。节点和连线均从树继承。 |
 | `tr` | 作为父节点传递文字属性 |
 | `th`、`td` | 表头、普通格，默认内边距 5，内部包含具体组件 |
-| `span`、`span.bold`、`span.link` | 富文本片段，适用文字和背景属性 |
+| `span`、`bold`、`link` | 富文本片段，适用文字和背景属性 |
 
 | 属性 | 取值 |
 | --- | --- |
@@ -255,7 +253,7 @@ $rule: #cad9d7;
 
 枚举值使用小写和连字符，例如 `left-right`、`hollow-triangle`。
 
-方向用 top、right、bottom、left。裸数字、pt 和 px 按同一数值处理。当前不支持通用 Sass 编译、导入、混入、函数、计算、伪类、媒体查询或 CSS 布局。
+方向用 top、right、bottom、left。裸数字、pt 和 px 按同一数值处理。上表属性通过 PdfStyle.set 设置。
 
 ## 字体
 
@@ -263,7 +261,8 @@ $rule: #cad9d7;
 pdf.font("Body", Paths.get("Body-Regular.ttf"))
    .font("Body-Bold", Paths.get("Body-Bold.ttf"))
    .font("Han", Paths.get("NotoSansCJK-Regular.ttc"), 2)
-   .scss("page { font-family: Body; } span.han { font-family: Han; }");
+   .theme(Theme.theme().element("page", PdfStyle.style().font("Body"))
+       .role("han", PdfStyle.style().font("Han")));
 pdf.page(Page.auto(520).add(rich().bold("Trend  ").span("月度趋势", "han")));
 ```
 
@@ -304,7 +303,7 @@ pdf.page(Page.auto(540).margin(20).add(columns(20, vector, bitmap)));
 | 视口和几何 | 嵌套 SVG、viewBox、preserveAspectRatio 对齐、meet、slice、none、百分比几何、g、rect、circle、ellipse、line、polygon、polyline 和 path |
 | 路径与变换 | 相对和绝对 M L H V C S Q T A Z，包括紧凑圆弧标志。translate、scale、rotate、matrix、skewX、skewY |
 | 引用和标记 | defs、symbol、use、href、xlink:href、marker-start/mid/end、auto 和 auto-start-reverse。引用必须指向本文档 ID。 |
-| 样式 | SVG 内部 CSS、行内声明、元素、ID、组合类、后代及子选择器、优先级、inherit、currentColor、HEX、RGB(A)、HSL(A)、常用颜色名。与报表 SCSS 独立。 |
+| 样式 | SVG 内部 CSS、行内声明、元素、ID、组合类、后代及子选择器、优先级、inherit、currentColor、HEX、RGB(A)、HSL(A)、常用颜色名。与报表 Theme 独立。 |
 | 绘制 | 填充与描边、evenodd、端点与连接、虚线及偏移、非缩放描边、组透明度、简单图案平铺 |
 | 渐变 | 线性和焦点径向渐变、多色标和色标透明度、渐变引用、gradientTransform、对象边界及用户空间。线性渐变额外支持 repeat 和 reflect。 |
 | 合成 | clipPath、亮度或透明度 mask、PDF 透明度组和软蒙版。支持本地 base64 PNG、JPEG、GIF 和 BMP。 |
@@ -338,4 +337,28 @@ try (PdfWeave pdf = PdfWeave.open(response.getOutputStream())) {
 
 内存包括当前页指令、测量结果、单个段落、当前行组、图片缓冲、字体、压缩中的附件、对象偏移、页引用和命名跳转。长表避免连续调用大量 `row`，参考 [LargeTable.java](../src/test/java/io/github/docweavekit/pdf/LargeTable.java)。传统交叉引用偏移最多十位十进制数。
 
-非法尺寸、网格、链接或输入可能抛出 `IllegalArgumentException`。文件操作和关闭可能抛出 `IOException`，流写入可能抛出 `UncheckedIOException`。出错后丢弃不完整输出。要求完整发布时先写临时文件，成功关闭后再改名。关闭后的文档不能复用。
+非法尺寸、网格、链接或输入可能抛出 `IllegalArgumentException`。文件操作和关闭可能抛出 `IOException`，流写入可能抛出 `UncheckedIOException`。出错后丢弃不完整输出。推荐用 PdfWeave.write(path, report) 在业务回调失败时自动清理临时文件。关闭后的文档不能复用。
+
+## 组件、取消与发布
+
+已有 Java 页面和表格可以继续使用。将外部报表样式迁入 Java Theme，使用 `role("name")` 或内联 `style(PdfStyle)`。SVG 自身的内部样式保留。
+
+```java
+java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+PdfStats result = PdfWeave.write(java.nio.file.Paths.get("status.pdf"), pdf -> {
+    pdf.cancellationCheck(() -> {
+        if (stop.get()) throw new java.util.concurrent.CancellationException();
+    });
+    pdf.page(Page.a4().add(
+        canvas(36, d -> d.fill(new java.awt.geom.Ellipse2D.Double(0,0,24,24), java.awt.Color.BLUE)),
+        list(text("Prepare"), text("Review")).numbered(),
+        each(java.util.Arrays.asList("East","West"), name -> text(name))));
+});
+```
+
+- 在页面顶层用 `fragment`、`when(test, () -> component)`、`each` 逐块渲染。嵌套组合、列表和表格需要整体测量并能放入容器。每次渲染提供新的数据源。页眉、页脚按实际页执行，总页数需要预先知道或使用可重复数据另行统计。
+- 用 `table(columnsOf(fixed(80), enabled ? percent(30) : null, auto()))` 或 `columnsOf(items, item -> ...)` 组合表格列。跳过 null 列，单元格数量也需相应调整。
+- `list(...)` 支持嵌套组件、从 1 开始的 `numbered(i -> i + ")")`，以及 `bullet(PdfList.Bullet.STAR)`、TRIANGLE 和 DOT 矢量标记。size 不改变行高，gutter、gap、color、offset 控制预留宽度、间距、颜色和偏移。较宽编号需要预留足够空间。
+- `canvas(height, painter)` 提供临时 Drawing。局部左上角为原点，单位为磅。支持 Java2D 形状填充和描边、文字、图片、裁剪和变换。作用域结束后恢复图形状态。绘制回调结束后不可继续使用 Drawing。
+- 每个任务独立使用写入器。仅执行用户提供的 Runnable，是否检测中断、抛出什么异常均由调用方决定。`progress` 节流报告页面与收尾进度，关闭后用 `stats()` 查看页数、组件、资源、字节和耗时。`debug(true)` 显示组件名称、内外边界和可用的基线。
+- 推荐使用 `PdfWeave.write(path, report)` 覆盖业务回调异常。手动 open 时若业务在写入器之外失败，应先 `abort()` 再关闭。路径输出在同目录暂存，最后检查后优先原子替换，不支持时普通移动。调用方的流不会被关闭，失败后需丢弃残缺内容。阻塞回调与原生解码器无法保证立即停止。停机时先停止接单，通知每个任务，再限时等待。

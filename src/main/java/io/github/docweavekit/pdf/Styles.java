@@ -2,119 +2,22 @@ package io.github.docweavekit.pdf;
 
 import java.awt.Color;
 import java.util.*;
-import java.util.regex.*;
+
 
 final class Styles {
-    private final List<Rule> rules = new ArrayList<>();
-    private final Map<String, String> vars = new HashMap<>();
-
-    static final class Tag {
-        final String name;
-        final Set<String> classes;
-        final Tag parent;
-
-        Tag(String name, String css, Tag parent) {
-            this.name = name;
-            this.parent = parent;
-            classes = new HashSet<>(Arrays.asList(css.split("\\s+")));
-        }
-
-        boolean matches(String part) {
-            String[] s = part.split("\\.");
-            if (!s[0].isEmpty() && !s[0].equals("*") && !s[0].equals(name)) return false;
-            for (int i = 1; i < s.length; i++) if (!classes.contains(s[i])) return false;
-            return true;
-        }
-    }
-
-    private static final class Rule {
-        final String[] selector;
-        final String key, value;
-        final int weight;
-
-        Rule(String path, String key, String value) {
-            selector = path.trim().split("\\s+");
-            this.key = key;
-            this.value = value;
-            int score = 0;
-            for (String part : selector) {
-                if (part.isEmpty() || !part.matches("(?:\\*|[\\w-]+)?(?:\\.[\\w-]+)*"))
-                    throw new IllegalArgumentException("Unsupported selector " + part);
-                if (!part.startsWith(".") && !part.startsWith("*")) score++;
-                score += 100 * (part.length() - part.replace(".", "").length());
-            }
-            weight = score;
-        }
-
-        boolean matches(Tag t) {
-            int i = selector.length - 1;
-            if (!t.matches(selector[i--])) return false;
-            for (t = t.parent; i >= 0; i--) {
-                while (t != null && !t.matches(selector[i])) t = t.parent;
-                if (t == null) return false;
-                t = t.parent;
-            }
-            return true;
-        }
-    }
-
-    void parse(String input) {
-        String css = input.replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("(?m)//.*$", "");
-        Deque<List<String>> levels = new ArrayDeque<>();
-        levels.push(Collections.singletonList(""));
-        int start = 0;
-        for (int i = 0; i < css.length(); i++) {
-            char c = css.charAt(i);
-            if (c != ';' && c != '{' && c != '}') continue;
-            String token = css.substring(start, i).trim();
-            start = i + 1;
-            if (c == '{') {
-                List<String> paths = new ArrayList<>();
-                for (String parent : levels.peek())
-                    for (String part : token.split(","))
-                        paths.add(
-                                (part.contains("&")
-                                                ? part.replace("&", parent)
-                                                : parent + " " + part)
-                                        .trim());
-                levels.push(paths);
-            } else {
-                if (!token.isEmpty()) {
-                    int k = token.indexOf(':');
-                    if (k < 1) throw new IllegalArgumentException("Expected property: " + token);
-                    String key = token.substring(0, k).trim(),
-                            value = token.substring(k + 1).trim();
-                    Matcher m = Pattern.compile("\\$[\\w-]+").matcher(value);
-                    StringBuffer buffer = new StringBuffer();
-                    while (m.find()) {
-                        if (!vars.containsKey(m.group()))
-                            throw new IllegalArgumentException("Unknown " + m.group());
-                        m.appendReplacement(buffer, Matcher.quoteReplacement(vars.get(m.group())));
-                    }
-                    m.appendTail(buffer);
-                    value = buffer.toString();
-                    if (key.startsWith("$")) vars.put(key, value);
-                    else {
-                        if (levels.size() == 1)
-                            throw new IllegalArgumentException("Missing selector");
-                        new Style().set(key, value);
-                        for (String path : levels.peek()) rules.add(new Rule(path, key, value));
-                    }
-                }
-                if (c == '}') {
-                    if (levels.size() == 1) throw new IllegalArgumentException("Extra }");
-                    levels.pop();
-                }
-            }
-        }
-        if (levels.size() != 1 || !css.substring(start).trim().isEmpty())
-            throw new IllegalArgumentException("Incomplete stylesheet");
-        rules.sort(Comparator.comparingInt(r -> r.weight));
-    }
+    private final List<Theme.Entry> defaults = new ArrayList<>();
+    void add(Theme theme) { theme.appendTo(defaults); }
 
     Style resolve(Style parent, String element, String classes) {
         Style s = new Style();
-        s.tag = new Tag(element, classes, parent == null ? null : parent.tag);
+        s.element = element;
+        s.roles = classes.isEmpty() ? Collections.emptySet() :
+                new LinkedHashSet<>(Arrays.asList(classes.split("\\s+")));
+        s.context = parent == null ? Collections.emptySet() : parent.context;
+        if (!s.roles.isEmpty()) {
+            s.context = new HashSet<>(s.context);
+            s.context.addAll(s.roles);
+        }
         if (parent != null) {
             s.family = parent.family;
             s.bold = parent.bold;
@@ -136,7 +39,7 @@ final class Styles {
             Arrays.fill(s.pad, 5);
             if (element.equals("th")) s.bold = true;
         }
-        for (Rule rule : rules) if (rule.matches(s.tag)) s.set(rule.key, rule.value);
+        for (Theme.Entry entry : defaults) entry.apply(s, element, parent);
         return s;
     }
 
@@ -189,7 +92,8 @@ final class Styles {
     }
 
     static final class Style {
-        Tag tag;
+        String element;
+        Set<String> roles, context;
         String family = "Helvetica", align = "left", vertical = "middle";
         double size = 11, leading = 1.35, min;
         boolean bold, italic, wrap = true;

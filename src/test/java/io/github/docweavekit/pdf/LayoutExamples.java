@@ -15,8 +15,8 @@ public final class LayoutExamples {
         Path dir = Files.createDirectories(Paths.get("target/examples"));
         try (PdfWeave pdf = PdfWeave.open(dir.resolve("layout.pdf"))) {
             pdf.property("Title", "PdfWeave | Trees and table layout")
-                    .scss(Paths.get("examples/report.scss"))
-                    .scss(Paths.get("examples/layout.scss"))
+                    .theme(ReportTheme.report())
+                    .theme(ReportTheme.layout())
                     .page(findings())
                     .page(connectors())
                     .page(sizing());
@@ -32,8 +32,8 @@ public final class LayoutExamples {
                                 columns(
                                                 6,
                                                 text("PDFWEAVE     /     LAYOUT"),
-                                                text(name).css("right"))
-                                        .css("top"))
+                                                text(name).role("right"))
+                                        .role("top"))
                 .footer(
                         n ->
                                 columns(
@@ -43,19 +43,19 @@ public final class LayoutExamples {
                                                         .page("Connectors", 2)
                                                         .add("     /     ")
                                                         .page("Tables", 3),
-                                                text("EXAMPLES     /     0" + n).css("right"))
-                                        .css("foot"))
-                .add(text(title).css("title"));
+                                                text("EXAMPLES     /     0" + n).role("right"))
+                                        .role("foot"))
+                .add(text(title).role("title"));
     }
 
     static Component metric(String label, String count) {
-        return () -> stack(4, text(label).gap(2), text(count).css("amount").offsetY(.5));
+        return () -> stack(4, text(label).gap(2), text(count).role("amount").offsetY(.5));
     }
 
     static Page findings() {
         Tree.Node overdue =
                 node(metric("Overdue", "3,000"))
-                        .css("late")
+                        .role("late")
                         .noWrap()
                         .incoming(
                                 c ->
@@ -74,11 +74,11 @@ public final class LayoutExamples {
                                 metric("Closed", "4,000"),
                                 node(metric("Remediated", "3,500")),
                                 node(metric("Exception", "500")))
-                        .css("done")
+                        .role("done")
                         .outgoing(c -> c.color("#08786b").arrow(OPEN).arrowSize(8));
         Tree overview =
-                tree(node(metric("Total findings", "12,000"), open, closed).css("all"))
-                        .css("findings")
+                tree(node(metric("Total findings", "12,000"), open, closed).role("all"))
+                        .role("findings")
                         .align(CENTER)
                         .nodeAlign(CENTER)
                         .levelAlign(MIDDLE)
@@ -96,9 +96,9 @@ public final class LayoutExamples {
                                                 .noWrap()
                                                 .paddingLeft(18)
                                                 .paddingRight(18)
-                                                .css("done"))
-                                .css("all"))
-                        .css("findings")
+                                                .role("done"))
+                                .role("all"))
+                        .role("findings")
                         .direction(LEFT_RIGHT)
                         .levelGap(54)
                         .connector(c -> c.curve().width(1.7).color("#08786b").arrow(TRIANGLE));
@@ -108,27 +108,27 @@ public final class LayoutExamples {
                                 "The two branches below account for all 12,000 findings. The"
                                     + " overdue group is highlighted."),
                         overview,
-                        text("Follow-up actions").css("h2"),
+                        text("Follow-up actions").role("h2"),
                         columns(
                                         new double[] {1, 2},
                                         16,
                                         text("The longer action uses a fixed width and wraps. The"
                                                  + " shorter action takes only the space it needs.")
                                                 .gap(3)
-                                                .css("narrow"),
+                                                .role("narrow"),
                                         actions)
-                                .css("chip"));
+                                .role("chip"));
     }
 
     static Component sample(String label, Tree.Direction direction, Consumer<Connector> style) {
         Tree t =
-                tree(node("Review", node("Accept"), node("Reject")).css("source"))
-                        .css("choices")
+                tree(node("Review", node("Accept"), node("Reject")).role("source"))
+                        .role("choices")
                         .direction(direction)
                         .connector(style)
                         .levelGap(42)
                         .siblingGap(14);
-        return stack(15, text(label).css("label"), t).css("sample");
+        return stack(15, text(label).role("label"), t).role("sample");
     }
 
     static Page connectors() {
@@ -198,16 +198,16 @@ public final class LayoutExamples {
                         .padding(9)
                         .paddingBottom(12)
                         .cellPadding(9, 10)
-                        .css("measurements")
+                        .role("measurements")
                         .header("Service", "On time", "Comment", "")
                         .row(
                                 cell("North"),
-                                cell(text("96%").css("figure")),
+                                cell(text("96%").role("figure")),
                                 cell("Two points above the previous month."),
                                 cell(arrow))
                         .row(
                                 cell("Central").paddingLeft(15),
-                                cell(text("92%").css("figure").offsetY(.6)),
+                                cell(text("92%").role("figure").offsetY(.6)),
                                 cell("The team reduced the number of delayed deliveries."),
                                 cell(AnnualReport.arrow(false).offsetX(2)));
         Table fixedGrid =
@@ -215,14 +215,14 @@ public final class LayoutExamples {
                         .width(460)
                         .center()
                         .header("Label", "First baseline", "Adjustment")
-                        .row(cell(text("ABC").css("figure")), cell("Small text"), cell("0 pt"))
+                        .row(cell(text("ABC").role("figure")), cell("Small text"), cell("0 pt"))
                         .row(
-                                cell(text("ABC").css("figure").offsetY(2)),
+                                cell(text("ABC").role("figure").offsetY(2)),
                                 cell("Small text"),
                                 cell("+2 pt"));
         Table rhythm =
                 table(percent(50), percent(50))
-                        .css("rhythm")
+                        .role("rhythm")
                         .cellPadding(10, 14)
                         .header("No extra gap", "6 pt between lines")
                         .row(
@@ -231,14 +231,14 @@ public final class LayoutExamples {
                         .row(cell(text("Single line")), cell(text("Single line").gap(6)));
         return section("TABLE GEOMETRY", "Column sizing and type")
                 .add(
-                        text("Mixed widths").css("h2"),
+                        text("Mixed widths").role("h2"),
                         text("The table takes 94% of the content area. The comment fills the space"
                                  + " left after 100 pt, 22% and 45 pt columns.")
-                                .css("note"),
+                                .role("note"),
                         mixed,
-                        text("Aligned baselines").css("h2"),
+                        text("Aligned baselines").role("h2"),
                         fixedGrid,
-                        text("Line spacing").css("h2"),
+                        text("Line spacing").role("h2"),
                         rhythm);
     }
 }

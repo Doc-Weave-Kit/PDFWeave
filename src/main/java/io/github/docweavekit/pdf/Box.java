@@ -23,6 +23,7 @@ final class Box {
     }
 
     void draw(Canvas c, double x, double y) {
+        c.pdf.out.checkpoint();
         paint.draw(c, x, y);
     }
 
@@ -41,6 +42,7 @@ final class Box {
                     else c.fill(s.bg, x, y, w, height);
                     draw(c, x + s.pad[3], y + s.offset(height, h));
                     if (s.radius == 0) c.edges(s, x, y, w, height);
+                    if (c.pdf.debug) c.bounds(s,x,y,w,height,h,baseline);
                 });
     }
 

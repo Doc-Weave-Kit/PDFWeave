@@ -74,6 +74,7 @@ final class Flow {
         }
         if (h <= 0 || h > 14400 || page.width > 14400)
             throw new IllegalArgumentException("Page dimensions must be in (0,14400] pt");
+        long start = System.nanoTime();
         Canvas c = new Canvas(pdf, h);
         c.fill(root.bg, 0, 0, page.width, h);
         if (page.cover != null) {
@@ -87,6 +88,7 @@ final class Flow {
             Page.Overlay layer = page.overlays.get(i);
             layers.get(i).draw(c, layer.x, layer.y);
         }
+        pdf.paintNanos += System.nanoTime()-start;
         pdf.emit(c, page.width, first ? page.anchor : null);
         first = false;
     }

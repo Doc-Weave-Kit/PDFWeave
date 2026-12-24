@@ -67,6 +67,24 @@ final class Canvas {
         ops.append(fill == null ? "S" : outline == null ? "f" : "B").append(" Q\n");
     }
 
+    void bounds(Style s, double x, double y, double w, double h, double content, double baseline) {
+        double top = y+s.offset(h,content);
+        shape(new Rectangle2D.Double(x,y,w,h),null,Color.MAGENTA,.3,null);
+        shape(new Rectangle2D.Double(x+s.pad[3],top,s.inner(w),content),null,Color.ORANGE,.3,null);
+        if (Double.isFinite(baseline)) line(Color.BLUE,.25,x,top+baseline,x+w,top+baseline);
+        if (s.element != null && w >= 40 && h >= 7) {
+            // Paint a short built-in label directly, without recursively laying out another block.
+            Style label = new Style();
+            label.size = 5;
+            label.color = Color.MAGENTA;
+            Fonts.Face face = pdf.fonts.get(label.family,false,false);
+            for (int i=0; i<s.element.length(); i++) {
+                Fonts.Glyph glyph = face.glyph(s.element.charAt(i),pdf.out);
+                text(glyph.id,glyph.encoded,x+3*i,y+5,label);
+            }
+        }
+    }
+
     void panel(Style s, double x, double y, double w, double h) {
         if (s.radius == 0) {
             fill(s.bg, x, y, w, h);
@@ -220,6 +238,7 @@ final class Canvas {
         int[] row = new int[w];
         boolean transparent = false;
         for (int y = 0; y < h; y++) {
+            pdf.out.checkpoint();
             img.getRGB(0, y, w, 1, row, 0, w);
             for (int x = 0; x < w; x++) {
                 int i = y * w + x, c = row[x];

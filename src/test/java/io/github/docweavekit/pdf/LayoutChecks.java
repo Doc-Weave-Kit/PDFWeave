@@ -39,10 +39,13 @@ final class LayoutChecks {
                 "vector tree pages");
         ByteArrayOutputStream sink = new ByteArrayOutputStream();
         try (PdfWeave pdf = PdfWeave.open(sink)) {
-            pdf.scss(
-                    ".big {font-size:25;} .spaced {line-gap:5;} .tight {white-space:nowrap;} .inset"
-                        + " {padding:1 3 4 7;} .org {node-width:50; connector {stroke-dasharray:3"
-                        + " 7;}}");
+            pdf.theme(Theme.theme()
+                    .role("big",PdfStyle.style().size(25))
+                    .role("spaced",PdfStyle.style().set("line-gap","5"))
+                    .role("tight",PdfStyle.style().wrap(false))
+                    .role("inset",PdfStyle.style().set("padding","1 3 4 7"))
+                    .role("org",PdfStyle.style().set("node-width","50"))
+                    .within("org","connector",null,PdfStyle.style().set("stroke-dasharray","3 7")));
             Style s = pdf.styles.resolve(null, "page", "");
             spacing(pdf, s);
             grids(pdf, s);
@@ -87,7 +90,7 @@ final class LayoutChecks {
         Box one = text("A").measure(pdf, s, 100), other = text("A").gap(500).measure(pdf, s, 100);
         check(draw(pdf, one).equals(draw(pdf, other)), "Single-line operations unchanged");
         near(one.h, other.h);
-        Box three = text("A\nB\nC").css("spaced").measure(pdf, s, 100);
+        Box three = text("A\nB\nC").role("spaced").measure(pdf, s, 100);
         near(three.h, 3 * one.h + 10);
         near(three.baseline, one.baseline);
         double[] p = positions(draw(pdf, three), 3);
@@ -107,11 +110,11 @@ final class LayoutChecks {
         near(shifted.h, one.h);
         reject(() -> text("X").gap(-1));
         reject(() -> text("X").offsetY(Double.NaN));
-        reject(() -> text("too long").css("tight").measure(pdf, s, 14));
+        reject(() -> text("too long").role("tight").measure(pdf, s, 14));
         check(
-                text("too long").css("tight").wrap(true).measure(pdf, s, 14).h > one.h,
+                text("too long").role("tight").wrap(true).measure(pdf, s, 14).h > one.h,
                 "inline wrap");
-        near(text("A").css("inset").paddingTop(6).measure(pdf, s, 100).h, one.h + 10);
+        near(text("A").role("inset").paddingTop(6).measure(pdf, s, 100).h, one.h + 10);
         check(
                 draw(
                                 pdf,
@@ -160,7 +163,7 @@ final class LayoutChecks {
                         .cellPadding(4)
                         .cellPaddingLeft(10)
                         .row(
-                                cell(text("A").css("big")),
+                                cell(text("A").role("big")),
                                 cell("B").paddingLeft(13),
                                 cell("C").offsetY(2))
                         .measure(pdf, s, 312);
@@ -202,7 +205,7 @@ final class LayoutChecks {
                                             return text("Once");
                                         }),
                                 node("Child", 42)))
-                        .css("org");
+                        .role("org");
         check(draw(pdf, once.measure(pdf, s, 250)).contains("[3 7] 0 d"), "Connector style");
         check(renders[0] == 1, "Single-pass nested components");
         for (Tree.Direction d : Tree.Direction.values())

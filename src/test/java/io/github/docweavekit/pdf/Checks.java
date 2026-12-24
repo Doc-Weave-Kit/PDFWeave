@@ -37,6 +37,7 @@ public final class Checks {
 
     public static void main(String[] args) throws Exception {
         Examples.main(args);
+        GenerationChecks.run();
         String report = load("annual-report.pdf");
         check(
                 report.contains("/Count 6 ") && report.contains("/MediaBox [0 0 760 "),
@@ -80,8 +81,8 @@ public final class Checks {
 
     static void moreLayout() throws Exception {
         Styles styles = new Styles();
-        styles.parse(
-                "td {border-color: #345678; border-right-style: solid; border-right-width: 2;}");
+        styles.add(Theme.theme().element("td",PdfStyle.style().set("border-color","#345678")
+                .set("border-right-style","solid").set("border-right-width","2")));
         Styles.Style style = styles.resolve(null, "td", "");
         check(
                 !style.edge[0].visible
@@ -200,9 +201,10 @@ public final class Checks {
                     }
                 });
         reject(() -> rich().link("bad", "file:///tmp"));
-        reject(() -> new Styles().parse(".x { unknown: red; }"));
+        reject(() -> PdfStyle.style().set("unknown","red"));
         Styles styles = new Styles();
-        styles.parse("$t: #abc; .grid { td { padding: 1 2 3; &.hi { background:$t; } } }");
+        styles.add(Theme.theme().within("grid","td",null,PdfStyle.style().set("padding","1 2 3"))
+                .within("grid","td","hi",PdfStyle.style().background("#abc")));
         Styles.Style td = styles.resolve(styles.resolve(null, "table", "grid"), "td", "hi");
         check(td.pad[3] == 2 && td.bg.getRGB() == 0xffaabbcc, "nested declarations");
     }
@@ -309,8 +311,8 @@ public final class Checks {
         try (PdfWeave pdf = PdfWeave.open(DIR.resolve("fonts.pdf"))) {
             Page p = Page.auto(440);
             if (ttf != null) {
-                pdf.font("Latin", Paths.get(ttf)).scss(".latin {font-family:Latin;font-size:18;}");
-                p.add(text("Kraków / Łódź / Zürich").css("latin"));
+                pdf.font("Latin", Paths.get(ttf)).theme(Theme.theme().role("latin",PdfStyle.style().font("Latin").size(18)));
+                p.add(text("Kraków / Łódź / Zürich").role("latin"));
             }
             if (ttc != null) {
                 pdf.font(
@@ -318,8 +320,8 @@ public final class Checks {
                                 Paths.get(ttc),
                                 Integer.parseInt(
                                         System.getenv().getOrDefault("PDFWEAVE_FACE", "0")))
-                        .scss(".han {font-family:Han;font-size:18;}");
-                p.add(text("月度趋势：广州、上海、北京").css("han"));
+                        .theme(Theme.theme().role("han",PdfStyle.style().font("Han").size(18)));
+                p.add(text("月度趋势：广州、上海、北京").role("han"));
             }
             pdf.page(p);
         }

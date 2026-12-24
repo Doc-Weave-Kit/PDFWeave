@@ -113,7 +113,7 @@ final class TreeLayout {
         Group g = (Group) block;
         Component[] children = new Component[g.children.length];
         for (int i = 0; i < children.length; i++) children[i] = prepare(g.children[i]);
-        Group result = new Group(g.weights, g.gap, children).css(g.classes);
+        Group result = new Group(g.weights, g.gap, children).role(g.classes);
         g.copyPadding(result);
         return result;
     }

@@ -168,6 +168,7 @@ final class SvgPdf {
     }
 
     private void draw(Form form, SvgLayer layer) {
+        out.checkpoint();
         if (layer.opacity <= 0) return;
         StringBuilder ops = form.ops;
         ops.append("q\n");
