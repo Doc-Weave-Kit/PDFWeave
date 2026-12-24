@@ -104,6 +104,21 @@ final class RoadmapChecks {
             demo.add(card(card(text("Nested").padding(8)).radius(4)).padding(8).header(text("Custom")).footer(text("Total")));
             pdf.page(demo);
         }
+        for (Language lang:Language.values()) {
+            Lexer lexer=Lexer.of(lang);
+            for (String line:Arrays.asList("  foo 123 /* start"," 末尾 */ <tag a='b'> 😀","\"unfinished","")) {
+                StringBuilder rebuilt=new StringBuilder();
+                for (Lexer.Token tok:lexer.tokens(line)) rebuilt.append(tok.text(line));
+                check(line.equals(rebuilt.toString()),"token coverage "+lang);
+            }
+        }
+        Lexer sql=Lexer.of(Language.SQL);
+        check(sql.tokens("SELECT [Name] FROM t").get(0).kind==Lexer.Kind.KEYWORD,"SQL keyword");
+        Lexer comments=Lexer.of(Language.JAVA);
+        comments.tokens("/* start");
+        check(comments.tokens("end */").get(0).kind==Lexer.Kind.COMMENT,"comment state");
+        Lexer invalid=(line,emit)->emit.accept(new Lexer.Token(1,3,Lexer.Kind.PLAIN));
+        reject(()->invalid.tokens("ab"));
         // next
     }
 }
