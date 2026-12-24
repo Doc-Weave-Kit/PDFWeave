@@ -24,7 +24,8 @@ final class ContainerLayout {
         List<Block<?>> children = new ArrayList<>();
         double[] grow = new double[g.children.length];
         double[] widths = new double[g.children.length];
-        double total = 0, preferred=0, minimum=0, flexibleUnit=0;
+        double total = 0, preferred=0, minimum=0, reserved=0;
+        double[] lower = new double[g.children.length], upper = new double[g.children.length];
         double[] floor = new double[g.children.length];
         boolean row = g.element.equals("row");
         for (int i=0;i<g.children.length;i++) {
@@ -57,13 +58,14 @@ final class ContainerLayout {
             } else if (block.basis==null || block.basis.unit==Column.Unit.AUTO) {
                 grow[k] = block.flex>0 ? block.flex : positive(g.weights[i]);
                 total += grow[k];
-                if (row) {
-                    Style local=block.style(pdf,s);
-                    double min=Math.max(local.minWidth,local.pad[1]+local.pad[3]+.001);
-                    if (block instanceof Text)
-                        min=Math.max(min,((Text)block).intrinsic(pdf,local)[0]+local.pad[1]+local.pad[3]);
-                    flexibleUnit=Math.max(flexibleUnit,min/grow[k]);
-                }
+                Style local=block.style(pdf,s);
+                double pad=local.pad[1]+local.pad[3];
+                lower[k]=Math.max(local.minWidth,pad+.001);
+                if (block instanceof Text)
+                    lower[k]=Math.max(lower[k],((Text)block).intrinsic(pdf,local)[0]+pad);
+                upper[k]=local.maxWidth>0 ? local.maxWidth : width;
+                if (upper[k]<lower[k]-.001) throw new IllegalArgumentException(block.label()+" has conflicting widths");
+                reserved+=lower[k];
             }
         }
         int n=children.size();
@@ -76,17 +78,18 @@ final class ContainerLayout {
             free-=widths[i];
         }
         if (preferred>0) {
-            double budget = Math.min(preferred,free-total*flexibleUnit);
+            double budget = Math.min(preferred,free-reserved);
             if (budget<minimum-.001) throw new IllegalArgumentException(g.label()+" cannot fit text minima");
             double fraction = preferred>minimum ? (budget-minimum)/(preferred-minimum) : 0;
             for (int i=0;i<n;i++) if (floor[i]>0)
                 widths[i]=floor[i]+(widths[i]-floor[i])*fraction;
             free -= budget;
         }
-        if (free<-.001 || (total>0 && free<=0))
+        if (free<reserved-.001)
             throw new IllegalArgumentException(g.label()+" cannot fit column widths and gaps in "+width+" pt");
         double offset=0, gap=g.gap;
-        if (total==0) switch(g.justify) {
+        if (total>0) free=distribute(widths,grow,lower,upper,free,total);
+        if (free>0) switch(g.justify) {
             case CENTER: offset=free/2; break;
             case END: offset=free; break;
             case SPACE_BETWEEN: if (n>1) gap+=free/(n-1); break;
@@ -97,20 +100,54 @@ final class ContainerLayout {
         double[] left = new double[n];
         double max=0;
         for (int i=0;i<n;i++) {
-            if (grow[i]>0) widths[i]=free*grow[i]/total;
             left[i]=offset;
             offset+=widths[i]+gap;
             boxes[i]=children.get(i).measure(pdf,s,widths[i]);
             max=Math.max(max,boxes[i].h);
         }
-        double height=max;
         AlignItems alignment=g.alignment;
+        double ascent=0,descent=0;
+        if (alignment==AlignItems.BASELINE) for (Box box: boxes) {
+            if (!Double.isFinite(box.baseline)) continue;
+            ascent=Math.max(ascent,box.baseline);
+            descent=Math.max(descent,box.h-box.baseline);
+        }
+        double baseline=ascent, height=Math.max(max,ascent+descent);
+        if (alignment==AlignItems.STRETCH)
+            for (int i=0;i<n;i++) boxes[i]=boxes[i].stretch(height);
         return new Box(height,(c,x,y)->{
             for (int i=0;i<n;i++) {
                 double delta=height-boxes[i].h;
                 double top=alignment==AlignItems.CENTER ? delta/2 : alignment==AlignItems.END ? delta : 0;
+                if (alignment==AlignItems.BASELINE && Double.isFinite(boxes[i].baseline))
+                    top=baseline-boxes[i].baseline;
                 boxes[i].draw(c,x+left[i],y+top);
             }
         });
+    }
+
+    // Freeze only the violating side that prevents the weighted sum from fitting.
+    private static double distribute(double[] widths,double[] weights,double[] min,double[] max,
+                                     double room,double total) {
+        while (total>0) {
+            double used=0, unit=room/total;
+            for (int i=0;i<weights.length;i++) if (weights[i]>0) {
+                widths[i]=Math.min(max[i],Math.max(min[i],unit*weights[i]));
+                used+=widths[i];
+            }
+            if (Math.abs(used-room)<1e-7) return 0;
+            boolean changed=false;
+            for (int i=0;i<weights.length;i++) if (weights[i]>0) {
+                double target=unit*weights[i];
+                if (used>room ? target<min[i] : target>max[i]) {
+                    room-=widths[i];
+                    total-=weights[i];
+                    weights[i]=0;
+                    changed=true;
+                }
+            }
+            if (!changed) return Math.max(0,room-used);
+        }
+        return Math.max(0,room);
     }
 }

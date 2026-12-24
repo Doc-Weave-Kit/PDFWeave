@@ -76,6 +76,20 @@ public final class Blocks {
         return new Sequence(Arrays.asList(children), nonnegative(gap));
     }
 
+    public static Component ensureSpace(double points) { return new Reserve(positive(points)); }
+    public static Component ensureSpace(String length) { return ensureSpace(points(length)); }
+
+    static final class Reserve extends Block<Reserve> {
+        final double required;
+        Reserve(double required) { super("ensureSpace"); this.required=required; }
+        Box content(PdfWeave pdf, Style style, double w) {
+            throw new IllegalArgumentException("ensureSpace requires a paginated flow");
+        }
+        @Override void flow(Flow f) {
+            if (f.page.height!=0 && f.remaining()+.001<required) f.pageBreak();
+        }
+    }
+
     public static Component pageBreak() { return new Break(); }
 
     static final class Break extends Block<Break> {
@@ -96,6 +110,8 @@ public final class Blocks {
             if (!iterator.hasNext()) return null;
             Sequence view = new Sequence(() -> iterator,gap);
             view.inline = inline;
+            view.together = together;
+            view.keep = keep;
             view.classes = classes;
             view.id = id;
             view.flex = flex;
@@ -575,7 +591,7 @@ public final class Blocks {
         return new Group(weights.clone(), gap, children);
     }
 
-    public enum AlignItems { START, CENTER, END }
+    public enum AlignItems { START, CENTER, END, BASELINE, STRETCH }
     public enum JustifyContent { START, CENTER, END, SPACE_BETWEEN, SPACE_AROUND }
 
     public static final class Group extends Block<Group> {

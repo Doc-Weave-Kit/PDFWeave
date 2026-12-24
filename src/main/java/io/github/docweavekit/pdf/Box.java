@@ -35,10 +35,19 @@ final class Box {
         return new Box(h, baseline, (c, x, y) -> draw(c, x + dx, y + dy));
     }
 
+    private java.util.function.DoubleFunction<Box> extend;
+    Box stretch(double height) {
+        return extend == null || height<=h ? this : extend.apply(height);
+    }
+
     Box wrap(Style s, double w) {
+        return wrap(s,w,0);
+    }
+
+    private Box wrap(Style s, double w, double minimum) {
         if (this == HIDDEN) return this;
-        double height = s.height(h);
-        return new Box(
+        double height = Math.max(minimum,s.height(h));
+        Box result = new Box(
                 height,
                 baseline + s.offset(height, h),
                 (c, x, y) -> {
@@ -52,6 +61,9 @@ final class Box {
                     if (s.radius == 0) c.edges(s, x, y, w, height);
                     c.leave(s,x,y,w,height,h,baseline,null);
                 });
+        if (s.fixedHeight==0)
+            result.extend = target -> wrap(s,w,s.maxHeight>0 ? Math.min(target,s.maxHeight) : target);
+        return result;
     }
 
     static Box stack(List<Box> children, double gap) {

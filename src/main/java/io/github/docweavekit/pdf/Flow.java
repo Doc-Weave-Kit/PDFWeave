@@ -88,7 +88,11 @@ final class Flow {
             pdf.out.checkpoint();
             pdf.components++;
             Block<?> block = item.render();
-            if (!(block instanceof Break)) prepare();
+            if (block instanceof Sequence) {
+                block=((Sequence)block).horizontal(pdf);
+                if (block==null) continue;
+            }
+            if (!(block instanceof Break || block instanceof Reserve)) prepare();
             String previous = label;
             label = block.label();
             Style previousStyle = current;

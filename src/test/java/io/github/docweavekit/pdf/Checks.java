@@ -40,6 +40,7 @@ public final class Checks {
         GenerationChecks.run();
         PaginationChecks.run();
         PageControlChecks.run();
+        ControlChecks.run();
         RevisionChecks.run();
         CanvasChecks.run();
         String report = load("annual-report.pdf");

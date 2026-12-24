@@ -1,0 +1,28 @@
+package io.github.docweavekit.pdf;
+
+import java.util.*;
+import static io.github.docweavekit.pdf.Blocks.*;
+import static io.github.docweavekit.pdf.Checks.*;
+import static io.github.docweavekit.pdf.PaginationChecks.pages;
+
+final class ControlChecks {
+    static Page page() { return Page.fixed(300,100).margin(0).gap(0); }
+    static void run() throws Exception {
+        List<Double> widths=new ArrayList<>();
+        pages(page().add(row(canvas(10,d->widths.add(d.width)).minWidth(180).flex(1),
+                canvas(10,d->widths.add(d.width)).flex(1)),
+                columns(0,canvas(10,d->widths.add(d.width)).maxWidth(80),
+                canvas(10,d->widths.add(d.width)))));
+        check(widths.equals(Arrays.asList(180d,120d,80d,220d)),"bounded flex "+widths);
+        List<String> calls = new ArrayList<>();
+        pages(page().header(n->{calls.add("h"+n);return space(4);})
+                .footer(n->canvas(10,d->calls.add("normal")))
+                .lastPage(s->s.footer(n->canvas(10,d->calls.add("last"))))
+                .add(text("A"),pageBreak(),when(false,()->text("hidden"))));
+        check(calls.equals(Arrays.asList("h1","last")),"conditional break "+calls);
+        check(pages(page().add(space(80),ensureSpace("30pt"),space(5))).size()==2,"space before section");
+        check(pages(page().add(row(text("a"),text("b").style(PdfStyle.style().size(22)))
+                .alignItems(AlignItems.BASELINE),row(space(10),space(25)).alignItems(AlignItems.STRETCH)))
+                .size()==1,"alignment");
+    }
+}
