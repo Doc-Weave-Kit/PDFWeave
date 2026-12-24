@@ -6,6 +6,7 @@ Each checkpoint is committed to main with its tests. Use the Git history of this
 - [x] Lazy symbol sets 1, 2 and 3, private Wingdings overrides, painted-only embedding and SymbolReport. The bundled fonts are OFL Noto derivatives, not Microsoft originals. 1,789 checks passed.
 - [x] Explicit ERROR (default), CLIP, SHRINK with minimum scale, and text ELLIPSIS. 1,802 checks passed.
 - [x] Outer margins, fixed-page and horizontal spacers, CLONE and CONTINUOUS on flow. 1,841 checks passed.
-- [ ] Wrapping rows, grids and row-group pagination constraints.
+- [x] Wrapping rows and column-span grids, automatic whole-row pagination. 1,875 checks passed.
+- [ ] Row-group pagination constraints.
 - [ ] Anchored layers, overlays and width-dependent components.
 - [ ] Bilingual documentation, examples and final regression checks.

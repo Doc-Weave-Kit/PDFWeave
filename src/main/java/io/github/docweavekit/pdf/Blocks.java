@@ -118,6 +118,7 @@ public final class Blocks {
             Sequence view = new Sequence(() -> iterator,gap);
             view.decoration=decoration;
             view.margin=margin;
+            view.span=span;
             view.overflow=overflow;
             view.minScale=minScale;
             view.inline = inline;
@@ -272,6 +273,14 @@ public final class Blocks {
         public B minHeight(double pt) { return style(PdfStyle.style().set("min-height",Double.toString(pt))); }
         public B maxHeight(double pt) { return style(PdfStyle.style().set("max-height",Double.toString(pt))); }
         public B fixedHeight(double pt) { return style(PdfStyle.style().set("height",Double.toString(pt))); }
+
+        int span=1;
+        @SuppressWarnings("unchecked")
+        public B colSpan(int count) {
+            if (count<1) throw new IllegalArgumentException("Grid span must be positive");
+            span=count;
+            return (B)this;
+        }
 
         double[] margin;
         @SuppressWarnings("unchecked")
@@ -638,6 +647,14 @@ public final class Blocks {
     }
 
     /** Atomic horizontal group. Unconstrained text takes its natural width. */
+    public static Grid wrap(Component... children) { return new Grid(0,Arrays.asList(children)); }
+    public static Grid wrap(Iterable<? extends Component> children) { return new Grid(0,children); }
+    public static Grid grid(int columns,Component... children) { return grid(columns,Arrays.asList(children)); }
+    public static Grid grid(int columns,Iterable<? extends Component> children) {
+        if (columns<1) throw new IllegalArgumentException("Grid needs at least one column");
+        return new Grid(columns,children);
+    }
+
     public static Group row(Component... children) { return row(0,children); }
 
     public static Group row(double gap, Component... children) {

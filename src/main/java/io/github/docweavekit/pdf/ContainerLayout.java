@@ -98,14 +98,18 @@ final class ContainerLayout {
         }
         Box[] boxes = new Box[n];
         double[] left = new double[n];
-        double max=0;
         for (int i=0;i<n;i++) {
             left[i]=offset;
             offset+=widths[i]+gap;
             boxes[i]=children.get(i).measure(pdf,s,widths[i]);
-            max=Math.max(max,boxes[i].h);
         }
-        AlignItems alignment=g.alignment;
+        return align(boxes,left,g.alignment);
+    }
+
+    static Box align(Box[] boxes,double[] left,AlignItems alignment) {
+        int n=boxes.length;
+        double max=0;
+        for (Box box:boxes) max=Math.max(max,box.h);
         double ascent=0,descent=0;
         if (alignment==AlignItems.BASELINE) for (Box box: boxes) {
             if (!Double.isFinite(box.baseline)) continue;
@@ -115,7 +119,7 @@ final class ContainerLayout {
         double baseline=ascent, height=Math.max(max,ascent+descent);
         if (alignment==AlignItems.STRETCH)
             for (int i=0;i<n;i++) boxes[i]=boxes[i].stretch(height);
-        return new Box(height,(c,x,y)->{
+        return new Box(height,ascent>0 ? ascent : Double.NaN,(c,x,y)->{
             for (int i=0;i<n;i++) {
                 double delta=height-boxes[i].h;
                 double top=alignment==AlignItems.CENTER ? delta/2 : alignment==AlignItems.END ? delta : 0;

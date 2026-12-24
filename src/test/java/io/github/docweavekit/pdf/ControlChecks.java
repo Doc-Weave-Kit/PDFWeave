@@ -44,6 +44,18 @@ final class ControlChecks {
         check(pages(page().add(flow(0,space(65),space(55),space(25))
                 .padding(10).pageDecoration(PageDecoration.CONTINUOUS)
                 .style(PdfStyle.style().set("border","1 solid red")))).size()==2,"continued padding");
+        List<Double> tracks=new ArrayList<>();
+        Component card=()->canvas(36,d->tracks.add(d.width));
+        pages(page().add(grid(3,canvas(36,d->tracks.add(d.width)).colSpan(2),card,
+                when(false,()->space(20)),card,card,card,card).columnGap(6).rowGap(8)));
+        check(tracks.equals(Arrays.asList(198d,96d,96d,96d,96d,96d)),"grid spans "+tracks);
+        check(pages(page().add(wrap(canvas(130,42,d->{}),canvas(130,42,d->{}),
+                canvas(130,42,d->{}),canvas(130,42,d->{}),canvas(130,42,d->{})).gap(5)))
+                .size()==2,"wrap row pagination");
+        check(pages(page().add(wrap(text("one"),text("two"),text("three")).gap(10)))
+                .size()==1,"natural wrap");
+        reject(()->grid(0,card));
+        reject(()->text("x").colSpan(0));
         List<Double> widths=new ArrayList<>();
         pages(page().add(row(canvas(10,d->widths.add(d.width)).minWidth(180).flex(1),
                 canvas(10,d->widths.add(d.width)).flex(1)),
