@@ -130,12 +130,14 @@ final class Fonts {
             for (Face face : choices) {
                 if (face.covers(cp)) {
                     Glyph glyph=face.glyph(cp,output);
+                    if (resolved.size()>=4096) resolved.clear();
                     resolved.put(cp,glyph);
                     return glyph;
                 }
             }
             throw new IllegalArgumentException(names + " lack U+" + Integer.toHexString(cp));
         };
+        if (chains.size()>=256) chains.clear();
         chains.put(key,chain);
         return chain;
     }

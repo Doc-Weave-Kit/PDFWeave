@@ -433,8 +433,11 @@ public final class Blocks {
             return this;
         }
 
+        void defaults(Style s) {}
+
         Style style(PdfWeave pdf, Style parent) {
             Style s = pdf.styles.resolve(parent, element, classes);
+            defaults(s);
             s.label = label();
             if (margin!=null) s.margin=margin.clone();
             s.ratio=ratio;
@@ -1118,6 +1121,12 @@ public final class Blocks {
 
     public static final class Cell extends Padded<Cell> {
         final Component value;
+        private Object payload;
+
+        /** Optional original value retained for page-local subtotal callbacks. */
+        public Cell data(Object value) { payload=value; return this; }
+        public <T> T dataAs(Class<T> type) { return type.cast(payload); }
+
         String classes = "", bg;
         int rows = 1, cols = 1;
         final Boolean[] edges = new Boolean[4];

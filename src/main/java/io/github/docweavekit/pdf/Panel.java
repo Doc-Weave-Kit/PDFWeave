@@ -43,6 +43,7 @@ final class Panel {
         if (s.shadow!=null) ShadowPainter.paint(c,s.shadow,x,y,w,h,r,outline);
         if (s.from!=null) {
             String key=Canvas.rgb(s.from)+"|"+Canvas.rgb(s.to);
+            if (c.pdf.gradients.size()>=256) c.pdf.gradients.clear();
             int id=c.pdf.gradients.computeIfAbsent(key,k->c.pdf.out.object(
                 "<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 1 0 0] /Function << /FunctionType 2 /Domain [0 1] /C0 ["
                 +Canvas.rgb(s.from)+"] /C1 ["+Canvas.rgb(s.to)+"] /N 1 >> /Extend [true true] >>"));

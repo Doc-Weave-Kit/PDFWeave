@@ -15,8 +15,19 @@ final class GridLines {
         }
     }
     private final Map<Long,List<Segment>> lines=new LinkedHashMap<>();
+    private final double[] outside;
+    private GridLines(Style panel,double x,double y,double w,double h) {
+        outside=new double[]{y,x+w,y+h,x};
+        for (int i=0;i<4;i++) {
+            Stroke edge=panel.edge[i];
+            if (panel.pad[i]>0 || edge==null || !edge.visible || edge.color==null || edge.width<=0)
+                outside[i]=Double.NaN;
+        }
+    }
     private void add(boolean vertical,double pos,double a,double b,Stroke s) {
         if (s==null || !s.visible || s.color==null || s.width<=0) return;
+        int side=vertical ? 1 : 0;
+        if (Math.abs(pos-outside[side])<.0005 || Math.abs(pos-outside[side+2])<.0005) return;
         long key=(Math.round(pos*1000)<<1)+(vertical ? 1 : 0);
         lines.computeIfAbsent(key,k->new ArrayList<>()).add(new Segment(a,b,s));
     }
@@ -54,10 +65,10 @@ final class GridLines {
             }
         });
     }
-    static Box wrap(Box body) {
+    static Box wrap(Box body,Style panel,double width) {
         return new Box(body.h,body.baseline,(c,x,y)->{
             GridLines previous=c.grid;
-            c.grid=new GridLines();
+            c.grid=new GridLines(panel,x,y,width,body.h);
             try { body.draw(c,x,y); c.grid.paint(c); }
             finally { c.grid=previous; }
         });

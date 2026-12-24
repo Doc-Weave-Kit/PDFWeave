@@ -96,11 +96,10 @@ final class Box {
     }
 
     private void paintBody(Canvas c,Style s,double x,double y,double w,double height) {
-                    double left=x+s.pad[3], top=y+s.offset(height,h);
-                    if (s.fixedHeight>0 || s.maxHeight>0)
-                        c.clipped(left,y+s.pad[0],s.inner(w),height-s.pad[0]-s.pad[2],()->draw(c,left,top));
-                    else draw(c,left,top);
-
+        double left=x+s.pad[3],top=y+s.offset(height,h);
+        if (s.fixedHeight>0 || s.maxHeight>0)
+            c.clipped(left,y+s.pad[0],s.inner(w),height-s.pad[0]-s.pad[2],()->draw(c,left,top));
+        else draw(c,left,top);
     }
 
     static Box body(List<Box> children,double gap,double room) {

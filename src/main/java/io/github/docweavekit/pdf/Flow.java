@@ -82,7 +82,12 @@ final class Flow {
             baseWidth = root.inner(outerWidth);
         }
         root.containerGap = gap;
-        if (bands!=null) bands.measure(pdf,root,baseWidth,fragmentNumber);
+        if (bands!=null) {
+            Flow saved=pdf.measuring;
+            pdf.measuring=this;
+            try { bands.measure(pdf,root,baseWidth,fragmentNumber); }
+            finally { pdf.measuring=saved; }
+        }
         if (parent==null && current!=null && current.margin!=null) current.margin[0]=0;
         width = current == null ? baseWidth : current.constrain(baseWidth);
     }
@@ -125,8 +130,7 @@ final class Flow {
                 if (block.fill) {
                     if (page.height==0 || rule.fixedHeight>0 || rule.maxHeight>0)
                         throw new IllegalArgumentException("fillRemaining needs a finite body without fixed/max height");
-                    Block<?> target=block;
-                    place(w -> target.measure(pdf,root,w).stretch(Math.max(0,remaining())));
+                    atomic(block);
                 } else if (block.together || rule.fixedHeight>0 || rule.maxHeight>0)
                     atomic(block);
                 else block.flow(this);
@@ -138,7 +142,7 @@ final class Flow {
                 }
             } catch (IllegalArgumentException e) {
                 if (pdf.out.cancelled || e instanceof LayoutFailure) throw e;
-                throw new LayoutFailure(path() + " (fragment "+fragmentNumber+", width "+PdfOutput.n(width)+" pt)" + ", page " + (pdf.pageCount()+1) + ": " + e.getMessage(), e);
+                throw new LayoutFailure(path() + " (fragment "+fragment()+", width "+PdfOutput.n(width)+" pt)" + ", page " + (pdf.pageCount()+1) + ": " + e.getMessage(), e);
             } finally {
                 label = previous;
                 pdf.measuring=previousFlow;
@@ -184,10 +188,12 @@ final class Flow {
     }
 
     void atomic(Block<?> block) {
-        place(w -> block.measure(pdf,root,w));
+        place(w -> block.measure(pdf,root,w),block.fill,block instanceof Responsive);
     }
 
-    boolean place(DoubleFunction<Box> layout) {
+    boolean place(DoubleFunction<Box> layout) { return place(layout,false,false); }
+
+    private boolean place(DoubleFunction<Box> layout,boolean fill,boolean dynamic) {
         Remeasure inputs = variable ? new Remeasure() : null;
         Style style = current;
         DoubleFunction<Box> measure = inputs == null ? layout :
@@ -198,9 +204,10 @@ final class Flow {
         if (parent==null && boxes.isEmpty()) b=b.atTop();
         if (b.h > remaining() + .001) {
             next(b.h,"");
-            if (initial != width || spacing != gap) b = measure.apply(width);
+            if (dynamic || initial != width || spacing != gap) b = measure.apply(width);
             if (parent==null && boxes.isEmpty()) b=b.atTop();
         }
+        if (fill) b=b.stretch(Math.max(0,remaining()));
         if (variable) b.resize = measure;
         accept(b);
         return true;

@@ -144,6 +144,30 @@ final class RoadmapChecks {
                 catalog.contains("(3) Tj") && catalog.contains("(4) Tj"),"late forms and outlines");
         try { pages(page(90,intro,intro)); throw new AssertionError(); }
         catch (IllegalArgumentException expected) { check(expected.getMessage().contains("Duplicate"),"duplicate heading"); }
+        List<Integer> sums=new ArrayList<>();
+        pages(page(65,table(1).row(cell("value").data(21)).row(cell("value").data(30))
+                .pageFooter(15,rows->{
+                    sums.add(rows.stream().mapToInt(row->row[0].dataAs(Integer.class)).sum());
+                    return text("sum");
+                })));
+        check(sums.equals(Collections.singletonList(51)),"subtotal inputs");
+        result=pages(page(50,space(40),responsive(ctx->text("Page"+ctx.page().pageNumber()))));
+        check(result.get(1).contains(encoded("Page2")),"remeasure responsive page on uniform widths");
+        result=pages(page(50,space(40),space(20).fillRemaining(),space(1)));
+        check(result.size()==3,"fill after retry");
+        if (System.getenv("PDFWEAVE_TTF")!=null && System.getenv("PDFWEAVE_TTC")!=null) {
+            try (PdfWeave pdf=PdfWeave.open(Paths.get("target/metrics.pdf"))) {
+                pdf.font("Latin",Paths.get(System.getenv("PDFWEAVE_TTF")));
+                pdf.font("Han",Paths.get(System.getenv("PDFWEAVE_TTC")),2);
+                PdfStyle mixed=PdfStyle.style().font("Helvetica","Latin","Han");
+                Text sample=rich().add("A广州 e\u0301 \ud83d\ude00").superscript("2").style(mixed);
+                Styles.Style root=pdf.styles.resolve(null,"page","");
+                double before=sample.measure(pdf,root,180).h;
+                sample.underline(u->u.wavy()).strikeThrough(u->u.dotted());
+                check(before==sample.measure(pdf,root,180).h,"mixed glyph metrics stable");
+                pdf.page(page(90,sample,code("广州").style(PdfStyle.style().font("Courier","Han"))));
+            }
+        }
         // next
     }
 }

@@ -25,7 +25,7 @@ final class Bands {
         top=header==null ? Box.HIDDEN : pdf.render(header).measure(pdf,style,w);
         bottom=footer==null ? Box.HIDDEN : pdf.render(footer).measure(pdf,style,w);
     }
-    double height() { return top.h+bottom.h; }
+    double height() { return (top==null ? 0 : top.h)+(bottom==null ? 0 : bottom.h); }
     Box surround(Box body) {
         return body==Box.HIDDEN ? body : Box.stack(Arrays.asList(top,body,bottom),0);
     }

@@ -45,8 +45,7 @@ public final class Code extends Block<Code> {
     public Code added(int line) { return highlight(line,"#dafbe1"); }
     public Code deleted(int line) { return highlight(line,"#ffebe9"); }
 
-    @Override Style style(PdfWeave pdf,Style parent) {
-        Style s=super.style(pdf,parent);
+    @Override void defaults(Style s) {
         s.family="Courier";
         s.align="left";
         s.size=10;
@@ -54,8 +53,7 @@ public final class Code extends Block<Code> {
         s.letter=s.word=0;
         s.color=Styles.color(theme.foreground);
         s.bg=Styles.color(theme.background);
-        if (inline!=null) inline.apply(s);
-        return s;
+
     }
     @Override void flow(Flow f) {
         Flow body=new Flow(f,f.current,0,keep,PageDecoration.CLONE);

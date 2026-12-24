@@ -23,9 +23,9 @@ public final class Table extends Block<Table> {
         return this;
     }
     private boolean collapse() { return policy!=null || cellRule!=null; }
-    private Box rowsBox(List<Box> boxes) {
+    private Box rowsBox(List<Box> boxes,Style panel,double width) {
         Box content=Box.stack(boxes,0);
-        return collapse() ? GridLines.wrap(content) : content;
+        return collapse() ? GridLines.wrap(content,panel,width) : content;
     }
     private PdfStyle rules(Rows rows,int col,Cell cell,boolean header) {
         PdfStyle section=header ? headerStyle : bodyStyle;
@@ -367,7 +367,7 @@ public final class Table extends Block<Table> {
             all.add(group);
         }
         if (subtotal!=null && it.hasData) all.add(summary(pdf,s,w,it.data.capture));
-        return rowsBox(all);
+        return rowsBox(all,s,w);
     }
 
     // Replay just the pending rowspan group if the next page has a different grid.
@@ -416,7 +416,7 @@ public final class Table extends Block<Table> {
         boolean continued;
         Box box(boolean last) {
             Style panel=decoration==PageDecoration.CLONE ? style : style.fragment(!continued,last);
-            Box b = rowsBox(boxes).wrap(panel,w).shift(center ? (available-w)/2 : 0,0);
+            Box b = rowsBox(boxes,panel,panel.inner(w)).wrap(panel,w).shift(center ? (available-w)/2 : 0,0);
             if (movable) b.resize = width -> {
                 Part resized = new Part(style,style.constrain(width),false);
                 for (Function<double[],Box> layout : layouts) resized.add(layout.apply(resized.x),layout);
@@ -502,7 +502,7 @@ public final class Table extends Block<Table> {
                     (hasRow && placed>=firstRows || !hasRow && f.canAdvance());
             if (avoid && hasRow && overflow && !f.variable && f.canAdvance() && part.firstAttempt) {
                 part.firstAttempt=false;
-                f.next(s.height(part.h+b.h),", avoidBreak");
+                f.next(s.height(part.h+b.h+footerHeight),", avoidBreak");
                 overflow=s.height(part.h+b.h+footerHeight)>f.remaining()+.001;
                 move=false;
             }
@@ -517,7 +517,7 @@ public final class Table extends Block<Table> {
                 String detail=", row "+next.number+", header "+PdfOutput.n(reserved)+" pt";
                 if (!overflow) detail+=trailing ? ", keep tail" : ", keep first rows";
                 else if (placed<firstRows || relaxed) detail+=", row minimum relaxed";
-                f.next(s.height(reserved+b.h),detail);
+                f.next(s.height(reserved+b.h+footerHeight),detail);
                 double oldWidth=part.w;
                 part=new Part(s,f.width,movable);
                 part.continued=hasRow;

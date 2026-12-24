@@ -43,12 +43,16 @@ final class LayoutTrace {
             .append(",\"nodes\":[");
         index=0;
     }
-    void start(Style s,double x,double y,double width,double height,boolean overflow,String cell) {
+    void start(Style s,double x,double y,double width,double height,double content,boolean overflow,String cell) {
         if (remaining==0) { truncated=true; skipped++; return; }
         remaining--;
         if (index>0) json.append(',');
         json.append("{\"index\":").append(++index).append(",\"parent\":").append(stack.peek())
             .append(",\"element\":").append(quote(s.element)).append(",\"label\":").append(quote(s.label))
+            .append(",\"contentHeight\":").append(n(content))
+            .append(",\"minWidth\":").append(n(s.minWidth)).append(",\"maxWidth\":").append(n(s.maxWidth))
+            .append(",\"minHeight\":").append(n(s.min)).append(",\"maxHeight\":").append(n(s.maxHeight))
+            .append(",\"fixedHeight\":").append(n(s.fixedHeight))
             .append(",\"cell\":").append(quote(cell)).append(",\"x\":").append(n(x))
             .append(",\"y\":").append(n(y)).append(",\"width\":").append(n(width))
             .append(",\"height\":").append(n(height)).append(",\"font\":").append(quote(s.family))

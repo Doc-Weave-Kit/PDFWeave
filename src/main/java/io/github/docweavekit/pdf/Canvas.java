@@ -34,6 +34,7 @@ final class Canvas {
         AffineTransform prior=rotation;
         ops.append("q ");
         if (alpha<1) {
+            if (pdf.opacities.size()>=256) pdf.opacities.clear();
             int id=pdf.opacities.computeIfAbsent(alpha,v->pdf.out.object(
                     "<< /Type /ExtGState /ca "+n(v)+" /CA "+n(v)+" >>"));
             states.add(id);
@@ -139,7 +140,7 @@ final class Canvas {
 
     void enter(Style s,double x,double y,double w,double h,double content,String cell) {
         if (pdf.trace!=null)
-            pdf.trace.start(s,translateX+x*scale,translateY+y*scale,w*scale,h*scale,
+            pdf.trace.start(s,translateX+x*scale,translateY+y*scale,w*scale,h*scale,content,
                     content+s.pad[0]+s.pad[2]>h+.001,cell);
     }
 
@@ -170,29 +171,11 @@ final class Canvas {
     }
 
     void panel(Style s, double x, double y, double w, double h) {
-        if (s.radius == 0) {
-            fill(s.bg, x, y, w, h);
-            edges(s, x, y, w, h);
-            return;
-        }
-        double r = Math.min(Math.min(w, h) / 2, s.radius);
-        shape(new RoundRectangle2D.Double(x, y, w, h, 2 * r, 2 * r), s.bg, null, 0, null);
-        for (int i = 0; i < 4; i++) {
-            Stroke stroke = s.edge[i];
-            if (stroke == null || !stroke.visible || stroke.width == 0 || stroke.color == null)
-                continue;
-            double cx = x + w / 2, cy = y + h / 2;
-            double a = i % 2 == 0 ? w : h, b = i % 2 == 0 ? h : w;
-            double half = a / 2;
-            Path2D path = new Path2D.Double();
-            path.append(new Arc2D.Double(-half, -b / 2, 2 * r, 2 * r, 135, -45, Arc2D.OPEN), false);
-            path.lineTo(half - r, -b / 2);
-            path.append(
-                    new Arc2D.Double(half - 2 * r, -b / 2, 2 * r, 2 * r, 90, -45, Arc2D.OPEN),
-                    true);
-            AffineTransform t = AffineTransform.getTranslateInstance(cx, cy);
-            t.quadrantRotate(i);
-            shape(t.createTransformedShape(path), null, stroke.color, stroke.width, null);
+        if (s.radius>0 || s.from!=null || s.shadow!=null)
+            Panel.paint(this,s,x,y,w,h,()->{});
+        else {
+            fill(s.bg,x,y,w,h);
+            edges(s,x,y,w,h);
         }
     }
 
