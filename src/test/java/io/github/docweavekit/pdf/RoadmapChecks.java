@@ -172,6 +172,27 @@ final class RoadmapChecks {
         check(optional.contains("<"+encoded("bbbb")+">"),"explicit break across spans");
         String continuous=pages(page(90,text("aa\u200bbbb").fixedWidth(100))).get(0);
         check(continuous.contains("<"+encoded("aabbb")+">"),"invisible break opportunity");
+        PanelReport.main(new String[0]);
+        validate(Files.readAllBytes(Paths.get("target/panel-comparison.pdf")));
+        validate(Files.readAllBytes(Paths.get("target/enterprise.pdf")));
+        Path cancelled=Paths.get("target/cancel-shadow.pdf");
+        Files.write(cancelled,new byte[]{4,2});
+        int[] checks={0};
+        try (PdfWeave pdf=PdfWeave.open(cancelled)) {
+            pdf.cancellationCheck(()->{
+                if (++checks[0]>120) throw new java.util.concurrent.CancellationException();
+            });
+            pdf.page(page(200,space(160).shadow(s->s.mode(ShadowMode.GAUSSIAN))));
+            throw new AssertionError("Expected convolution cancellation");
+        } catch (java.util.concurrent.CancellationException expected) {
+            check(Arrays.equals(Files.readAllBytes(cancelled),new byte[]{4,2}),"cancel preserves destination");
+        }
+        try {
+            pages(Page.fixed(3000,3000).add(space(2000).shadow(s->s.mode(ShadowMode.GAUSSIAN))));
+            throw new AssertionError("Expected mask limit");
+        } catch (IllegalArgumentException expected) {
+            check(expected.getMessage().contains("Gaussian mask"),"bounded gray buffer");
+        }
         // next
     }
 }
