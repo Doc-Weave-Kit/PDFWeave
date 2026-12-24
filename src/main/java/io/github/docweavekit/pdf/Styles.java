@@ -174,6 +174,7 @@ final class Styles {
             return limit==0 ? Double.POSITIVE_INFINITY : limit-pad[0]-pad[2];
         }
         double minWidth, maxWidth, radius, lineGap, dx, dy;
+        Shadow shadow;
         Color from,to;
         double[] corners;
         boolean clip=true;

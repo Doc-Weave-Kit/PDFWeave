@@ -60,6 +60,7 @@ public final class PdfWeave implements AutoCloseable {
         return active == null ? items : () -> active.iterator(items);
     }
 
+    final Map<String,Integer> shadows=new LinkedHashMap<>(128,.75f,true);
     final Map<Double,Integer> opacities=new HashMap<>();
     final Map<String,Integer> gradients=new LinkedHashMap<>();
     Flow measuring;

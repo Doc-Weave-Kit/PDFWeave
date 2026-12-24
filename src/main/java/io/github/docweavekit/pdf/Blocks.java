@@ -309,6 +309,10 @@ public final class Blocks {
         public B radiusBottomLeft(double v) { return style(PdfStyle.style().radiusBottomLeft(v)); }
         public B radiusBottomLeft(String v) { return style(PdfStyle.style().radiusBottomLeft(v)); }
         public B gradient(String top,String bottom) { return style(PdfStyle.style().gradient(top,bottom)); }
+        public B shadow() { return style(PdfStyle.style().shadow()); }
+        public B shadow(Shadow value) { return style(PdfStyle.style().shadow(value)); }
+        public B shadow(Consumer<Shadow.Builder> config) { return style(PdfStyle.style().shadow(config)); }
+        public B noShadow() { return style(PdfStyle.style().noShadow()); }
         double ratio;
         boolean fill;
         public B fixedWidth(double pt) {

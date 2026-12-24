@@ -67,6 +67,10 @@ public final class PdfStyle {
         java.awt.Color a=Objects.requireNonNull(Styles.color(top)),b=Objects.requireNonNull(Styles.color(bottom));
         return property("gradient",s->{ s.from=a; s.to=b; });
     }
+    public PdfStyle shadow() { return shadow(Shadow.MEDIUM); }
+    public PdfStyle shadow(Shadow value) { return property("shadow",s->s.shadow=value); }
+    public PdfStyle shadow(Consumer<Shadow.Builder> config) { return shadow(Shadow.of(config)); }
+    public PdfStyle noShadow() { return shadow((Shadow)null); }
     public PdfStyle firstLineIndent(double value) { return set("first-line-indent", Double.toString(value)); }
     public PdfStyle hangingIndent(double value) { return set("hanging-indent", Double.toString(value)); }
     public PdfStyle letterSpacing(double value) { return set("letter-spacing", Double.toString(value)); }

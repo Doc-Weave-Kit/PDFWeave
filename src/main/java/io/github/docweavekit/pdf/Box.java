@@ -81,7 +81,7 @@ final class Box {
                 baseline + s.offset(height, h),
                 (c, x, y) -> {
                     c.enter(s,x,y,w,height,h,null);
-                    if (s.radius>0 || s.from!=null)
+                    if (s.radius>0 || s.from!=null || s.shadow!=null)
                         Panel.paint(c,s,x,y,w,height,()->paintBody(c,s,x,y,w,height));
                     else {
                         c.fill(s.bg,x,y,w,height);

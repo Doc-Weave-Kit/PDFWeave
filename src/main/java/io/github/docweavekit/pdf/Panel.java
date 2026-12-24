@@ -40,6 +40,7 @@ final class Panel {
     static void paint(Canvas c,Style s,double x,double y,double w,double h,Runnable body) {
         double[] r=radii(s,w,h);
         Path2D outline=path(x,y,w,h,r,-1);
+        if (s.shadow!=null) ShadowPainter.paint(c,s.shadow,x,y,w,h,r,outline);
         if (s.from!=null) {
             String key=Canvas.rgb(s.from)+"|"+Canvas.rgb(s.to);
             int id=c.pdf.gradients.computeIfAbsent(key,k->c.pdf.out.object(

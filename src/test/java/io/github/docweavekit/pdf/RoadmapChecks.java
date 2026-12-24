@@ -61,6 +61,19 @@ final class RoadmapChecks {
         check(child.bold && child.bg==null && child.radius==0,"only typography inherited");
         shared.bold(false).apply(child);
         check(parent.bold && !child.bold,"explicit false survives");
+        try (PdfWeave pdf=PdfWeave.open(Paths.get("target/shadows.pdf"))) {
+            for (ShadowMode mode:ShadowMode.values()) {
+                Component panel=text(mode.name()).padding(12).radius(16,0,6,3).gradient("white","#eef3f7")
+                        .shadow(s->s.mode(mode));
+                pdf.page(Page.fixed(300,180).margin(20).gap(20).add(panel,panel));
+            }
+            check(pdf.shadows.size()==3,"shadow reuse");
+        }
+        String shadows=validate(Files.readAllBytes(Paths.get("target/shadows.pdf")));
+        check(shadows.contains("/ShadingType 3") && shadows.contains("/Luminosity") &&
+                shadows.contains("/Subtype /Image"),"mask resources");
+        reject(()->Shadow.of(s->s.opacity(1.1)));
+        reject(()->Shadow.of(s->s.blur(Double.NaN)));
         // next
     }
 }
