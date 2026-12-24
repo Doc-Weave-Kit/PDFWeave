@@ -20,6 +20,12 @@ public final class Page {
         height = h;
     }
 
+    public static Page fixed(String width, String height) {
+        return fixed(points(width),points(height));
+    }
+
+    public static Page auto(String width) { return auto(points(width)); }
+
     public static Page fixed(double w, double h) {
         return new Page(w, positive(h));
     }

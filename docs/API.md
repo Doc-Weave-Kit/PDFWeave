@@ -13,6 +13,30 @@ import static io.github.docweavekit.pdf.Blocks.Side.*;
 import java.nio.file.*;
 ```
 
+## Shared styles and custom drawing
+
+Statically import `PdfStyle.style` and `Blocks.canvas`. Keep immutable constants in [ReportTheme.java](../src/test/java/io/github/docweavekit/pdf/ReportTheme.java) and open each document separately. See [CanvasReport.java](../src/test/java/io/github/docweavekit/pdf/CanvasReport.java) for a vector chart and styled table.
+
+```java
+public static final PdfStyle BASE = style().font("Helvetica").fontSize(11);
+public static final PdfStyle HEADER = BASE.derive().bold().center()
+    .background("#17365D").color("#FFFFFF");
+```
+
+```java
+Component progress = () -> canvas("18mm", d -> {
+    d.text("76%", 0, 0, d.width, BASE.bold());
+    d.fillRoundRect(0, 24, d.width, 8, 4, "#E4EBF1");
+    d.fillRoundRect(0, 24, d.width * .76, 8, 4, "#007568");
+}).clip();
+```
+
+- `derive()` is optional. Each setter returns a new style. `derive(other)` overlays specified properties. Use `bold()`, `italic()`, `wrap()` or their boolean forms, plus `noWrap()`, `left()`, `center()` and `right()`. Apply styles to blocks, `cell("Name").style(HEADER)` and `rich().span("Name", BASE)`.
+- `BASE.font("Helvetica","Han")` selects the first face covering each code point. Register every non-built-in alias in each document. Commas separate aliases. Missing coverage is an error. Measurement, wrapping and painting use the same selection.
+- `fontSize(11)` equals `size(11)`. Use `fontSize("14px")`, `Page.fixed("210mm","297mm")`, `table(fixed("32mm"),auto()).width("90%")` or a length on pictures and tree nodes. Use `points("4mm")` for any point-based method. **Migration** — 1px now means 0.75pt. Replace old px suffixes with pt to keep their prior dimensions.
+- `canvas(height, painter)` fills available width. `canvas("80mm","30mm", painter)` fixes the outer width and content height. Horizontal padding reduces drawing width. A canvas stays on one page. Oversized blocks fail. Overflow is visible unless you call `.clip()` to restrict paint to the content area.
+- Drawing uses local points from top left, increasing right and down. Use `width`, `height`, `line`, `fillRect`, `strokeRect`, `fillRoundRect`, `fillCircle`, `strokeCircle`, `text`, `image` or Java2D shapes. `measureText(text, style)` returns the widest unwrapped line without padding. Scoped `translate`, `scale`, `rotate(degrees,x,y,body)` and `clip` restore graphics state. Positive angles rotate clockwise. Drawing expires when the painter returns.
+
 ## Document
 
 | Call | Behavior |
@@ -110,7 +134,7 @@ pdf.page(Page.auto(400).anchor("index").add(
 pdf.page(Page.auto(560).anchor("detail").add(rich().jump("Contents", "index")));
 ```
 
-Text wraps at spaces, hyphens and CJK characters, with code-point splitting for long words. Each wrapped link segment has its own annotation. A fixed-page paragraph can split between lines. Complex shaping, bidirectional layout, grapheme-aware breaking and automatic font fallback are outside this version.
+Text wraps at spaces, hyphens and CJK characters, with code-point splitting for long words. Each wrapped link segment has its own annotation. A fixed-page paragraph can split between lines. Complex shaping, bidirectional layout, grapheme-aware breaking and automatic system font discovery are outside this version.
 
 ### Line spacing and optical alignment
 
@@ -236,7 +260,7 @@ pdf.theme(report).page(Page.a4().add(text("Summary").role("heading"),
 
 | Property | Values |
 | --- | --- |
-| `font-family` | One registered alias, default Helvetica |
+| `font-family` | Ordered registered aliases, default Helvetica |
 | `font-size`, `line-height` | Positive point size, default 11. Positive unitless line multiplier, default 1.35. |
 | `font-weight`, `font-style` | normal, bold or 100 through 900 in hundreds, with 600 and up bold. normal or italic. |
 | `text-align`, `vertical-align` | left, center, right. top, middle, bottom or baseline (default for cells). |
@@ -252,7 +276,7 @@ pdf.theme(report).page(Page.a4().add(text("Summary").role("heading"),
 
 Use lowercase hyphenated enum values such as `left-right` and `hollow-triangle`.
 
-Bare lengths, pt and px have the same numeric scale. Use PdfStyle.set for the properties above.
+Bare lengths use points. Supported units are pt, px, in, mm, cm and pc. One inch equals 72 pt, 96 px or 6 pc. Use PdfStyle.set for the properties above.
 
 ## Fonts
 

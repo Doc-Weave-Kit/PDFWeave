@@ -6,6 +6,24 @@
 
 [![报表第二页，双栏汇总与月度趋势](examples/overview.png)](examples/output/annual-report.pdf)
 
+## 共享样式与自绘组件
+
+从 `PdfStyle` 静态导入 `style`，从 `Blocks` 静态导入 `canvas`。把样式常量放在 [ReportTheme.java](src/test/java/io/github/docweavekit/pdf/ReportTheme.java)，各报表分别创建文档。[CanvasReport.java](src/test/java/io/github/docweavekit/pdf/CanvasReport.java) 展示了如何绘制矢量柱状图并复用表头。
+
+```java
+public static final PdfStyle BASE = style().font("Helvetica").fontSize(11);
+public static final PdfStyle HEADER = BASE.derive().bold().center()
+    .background("#17365D").color("#FFFFFF");
+```
+
+```java
+Component progress = () -> canvas("18mm", d -> {
+    d.text("76%", 0, 0, d.width, BASE.bold());
+    d.fillRoundRect(0, 24, d.width, 8, 4, "#E4EBF1");
+    d.fillRoundRect(0, 24, d.width * .76, 8, 4, "#007568");
+}).clip();
+```
+
 ## 安装
 
 在仓库根目录使用完整 JDK 和 Maven 执行 `mvn clean install`。推荐用 JDK 21 和 Maven 3.9 构建，编译目标为 Java 8。运行环境需要桌面和 XML 模块，支持无显示器的服务器。Maven 会下载构建插件。测试会访问本机临时 HTTP 端口，并在 `target/examples` 生成示例。

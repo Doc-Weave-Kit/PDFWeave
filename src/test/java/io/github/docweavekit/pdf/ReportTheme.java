@@ -4,6 +4,9 @@ import static io.github.docweavekit.pdf.PdfStyle.style;
 import static io.github.docweavekit.pdf.Theme.theme;
 
 public final class ReportTheme {
+    public static final PdfStyle BASE = style().font("Helvetica").fontSize(11).color("#17365D");
+    public static final PdfStyle HEADER = BASE.derive().bold().background("#17365D").color("#FFFFFF");
+
     static Theme report() {
         String ink = "#102d42", teal = "#007568", wash = "#eaf6f2", line = " solid #c8dcd9";
         PdfStyle bold = style().bold(true);

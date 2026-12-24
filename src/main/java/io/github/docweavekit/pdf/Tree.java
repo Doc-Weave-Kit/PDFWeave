@@ -72,6 +72,8 @@ public final class Tree extends Block<Tree> {
         return this;
     }
 
+    public Tree nodeWidth(String value) { return nodeWidth(Blocks.points(value)); }
+
     public Tree nodeWidth(double v) {
         nodeWidth = positive(v);
         return this;
@@ -163,6 +165,8 @@ public final class Tree extends Block<Tree> {
             return this;
         }
 
+        public Node width(String value) { return width(Blocks.points(value)); }
+
         public Node width(double v) {
             width = positive(v);
             return this;
@@ -173,10 +177,14 @@ public final class Tree extends Block<Tree> {
             return this;
         }
 
+        public Node minWidth(String value) { return minWidth(Blocks.points(value)); }
+
         public Node minWidth(double v) {
             minWidth = nonnegative(v);
             return this;
         }
+
+        public Node maxWidth(String value) { return maxWidth(Blocks.points(value)); }
 
         public Node maxWidth(double v) {
             maxWidth = positive(v);

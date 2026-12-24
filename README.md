@@ -6,6 +6,24 @@ Create PDF 1.7 reports from Java components, with a Java 8 API target and **no t
 
 [![Page two of the example, showing two metrics and the monthly trend](examples/overview.png)](examples/output/annual-report.pdf)
 
+## Shared styles and custom drawing
+
+Statically import `PdfStyle.style` and `Blocks.canvas`. Keep immutable constants in [ReportTheme.java](src/test/java/io/github/docweavekit/pdf/ReportTheme.java) and open each document separately. See [CanvasReport.java](src/test/java/io/github/docweavekit/pdf/CanvasReport.java) for a vector chart and styled table.
+
+```java
+public static final PdfStyle BASE = style().font("Helvetica").fontSize(11);
+public static final PdfStyle HEADER = BASE.derive().bold().center()
+    .background("#17365D").color("#FFFFFF");
+```
+
+```java
+Component progress = () -> canvas("18mm", d -> {
+    d.text("76%", 0, 0, d.width, BASE.bold());
+    d.fillRoundRect(0, 24, d.width, 8, 4, "#E4EBF1");
+    d.fillRoundRect(0, 24, d.width * .76, 8, 4, "#007568");
+}).clip();
+```
+
 ## Build and use
 
 From the repository root, use Maven 3.9 with a full JDK, for example JDK 21. The build compiles with `--release 8`. The runtime needs Java desktop and XML support, and works headlessly. Maven downloads build plugins. Production and test sources use only JDK APIs.

@@ -44,9 +44,7 @@ final class Styles {
     }
 
     static double length(String s) {
-        double v = Double.parseDouble(s.replaceFirst("(pt|px)$", ""));
-        if (!Double.isFinite(v) || v < 0) throw new IllegalArgumentException(s);
-        return v;
+        return Lengths.points(s);
     }
 
     static Color color(String v) {
@@ -85,7 +83,7 @@ final class Styles {
             for (String part : spec.split("\\s+")) {
                 if (part.equals("solid")) continue;
                 if (part.equals("none") || part.equals("hidden")) visible = false;
-                else if (part.matches("[.0-9]+(pt|px)?")) width = length(part);
+                else if (part.matches("(?i)[.0-9]+(pt|px|cm|mm|in|pc)?")) width = length(part);
                 else color = color(part);
             }
         }
@@ -117,7 +115,11 @@ final class Styles {
         void set(String k, String v) {
             switch (k) {
                 case "font-family":
-                    family = v.replace("\"", "").replace("'", "");
+                    family = v.trim().replace("\"", "").replace("'", "");
+                    if (family.isEmpty()) throw new IllegalArgumentException("Empty font alias");
+                    if (family.indexOf(',') >= 0)
+                        for (String name : family.split(",",-1))
+                            if (name.trim().isEmpty()) throw new IllegalArgumentException("Empty font alias");
                     break;
                 case "font-size":
                     size = length(v);

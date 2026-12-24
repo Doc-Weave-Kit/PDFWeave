@@ -63,8 +63,10 @@ final class Canvas {
             if (dash != null && dash.length == 2)
                 ops.append("[" + n(dash[0]) + " " + n(dash[1]) + "] 0 d\n");
         }
-        SvgPdf.path(ops, shape);
-        ops.append(fill == null ? "S" : outline == null ? "f" : "B").append(" Q\n");
+        boolean evenOdd = SvgPdf.path(ops, shape);
+        String paint = fill == null ? "S" : outline == null ? "f" : "B";
+        if (fill != null && evenOdd) paint += "*";
+        ops.append(paint).append(" Q\n");
     }
 
     void bounds(Style s, double x, double y, double w, double h, double content, double baseline) {

@@ -9,6 +9,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
+import java.util.function.Consumer;
 
 import javax.imageio.ImageIO;
 
@@ -17,19 +18,46 @@ public final class Blocks {
     private Blocks() {}
     public static PdfList list(Iterable<? extends Component> items) { return new PdfList(items); }
     public static PdfList list(Component... items) { return list(Arrays.asList(items)); }
-    public static CanvasBlock canvas(double height, java.util.function.Consumer<Drawing> painter) {
+    /** Convert a nonnegative absolute length for any point-based API. */
+    public static double points(String value) { return Lengths.points(value); }
+
+    public static CanvasBlock canvas(String height, Consumer<Drawing> painter) {
+        return canvas(points(height), painter);
+    }
+    public static CanvasBlock canvas(String width, String height, Consumer<Drawing> painter) {
+        return canvas(points(width), points(height), painter);
+    }
+    public static CanvasBlock canvas(double width, double height, Consumer<Drawing> painter) {
+        return canvas(height,painter).width(width);
+    }
+    public static CanvasBlock canvas(double height, Consumer<Drawing> painter) {
         return new CanvasBlock(height,painter);
     }
     public static final class CanvasBlock extends Block<CanvasBlock> {
         final double height;
-        final java.util.function.Consumer<Drawing> painter;
-        CanvasBlock(double height, java.util.function.Consumer<Drawing> painter) {
+        final Consumer<Drawing> painter;
+        private double requestedWidth;
+        private boolean clip;
+
+        public CanvasBlock width(String value) { return width(points(value)); }
+        public CanvasBlock width(double value) { requestedWidth = positive(value); return this; }
+        public CanvasBlock clip() { return clip(true); }
+        public CanvasBlock clip(boolean value) { clip = value; return this; }
+
+        @Override Box measure(PdfWeave pdf, Style parent, double available) {
+            if (requestedWidth > available + .001)
+                throw new IllegalArgumentException("Canvas exceeds available width");
+            return super.measure(pdf,parent,requestedWidth == 0 ? available : requestedWidth);
+        }
+
+        CanvasBlock(double height, Consumer<Drawing> painter) {
             super("canvas");
             this.height = positive(height);
             this.painter = Objects.requireNonNull(painter);
         }
         Box content(PdfWeave pdf, Style style, double width) {
-            return new Box(height,(c,x,y) -> new Drawing(c,style,width,height).paint(x,y,painter));
+            Consumer<Drawing> paint = clip ? d -> d.clip(0,0,width,height,painter) : painter;
+            return new Box(height,(c,x,y) -> new Drawing(c,style,width,height).paint(x,y,paint));
         }
     }
 
@@ -92,6 +120,7 @@ public final class Blocks {
         return v;
     }
 
+    public static Column fixed(String value) { return fixed(points(value)); }
     public static Column fixed(double points) {
         return new Column(Column.Unit.POINTS, points);
     }
@@ -241,7 +270,7 @@ public final class Blocks {
             if (runs.isEmpty()) throw new IllegalStateException("Add a run first");
             int i = runs.size() - 1;
             Run r = runs.get(i);
-            runs.set(i, new Run(r.value, r.css, r.action, finite(x), finite(y)));
+            runs.set(i, new Run(r.value, r.css, r.action, finite(x), finite(y), r.inline));
             return this;
         }
 
@@ -255,6 +284,11 @@ public final class Blocks {
 
         public Text add(String value) {
             return span(value, "");
+        }
+
+        public Text span(String value, PdfStyle style) {
+            runs.add(new Run(value, "", null, 0, 0, Objects.requireNonNull(style)));
+            return this;
         }
 
         public Text span(String value, String classes) {
@@ -328,8 +362,8 @@ public final class Blocks {
         double[] intrinsic(PdfWeave pdf, Style s) {
             double width = 0, line = 0, min = 0;
             for (Run r : runs) {
-                Style st = pdf.styles.resolve(s, "span", r.css);
-                Fonts.Face face = pdf.fonts.get(st.family, st.bold, st.italic);
+                Style st = r.style(pdf, s);
+                Fonts.GlyphSource face = pdf.fonts.resolve(st.family, st.bold, st.italic);
                 String value = r.normalized();
                 for (int i = 0; i < value.length(); ) {
                     if ((i & 255) < 2) pdf.out.checkpoint();
@@ -355,8 +389,8 @@ public final class Blocks {
             List<Letter> word = new ArrayList<>();
             double wordWidth = 0;
             for (Run r : runs) {
-                Style st = pdf.styles.resolve(s, "span", r.css);
-                Fonts.Face face = pdf.fonts.get(st.family, st.bold, st.italic);
+                Style st = r.style(pdf, s);
+                Fonts.GlyphSource face = pdf.fonts.resolve(st.family, st.bold, st.italic);
                 String value = r.normalized();
                 st.dx = r.dx;
                 st.dy = r.dy;
@@ -409,7 +443,14 @@ public final class Blocks {
 
     private static final class Run {
         final String value, css, action;
+        final PdfStyle inline;
         final double dx, dy;
+
+        Style style(PdfWeave pdf, Style parent) {
+            Style result = pdf.styles.resolve(parent, "span", css);
+            if (inline != null) inline.apply(result);
+            return result;
+        }
 
         String normalized() {
             return value.replace("\r\n", "\n").replace('\r', '\n').replace("\t", "    ");
@@ -420,6 +461,11 @@ public final class Blocks {
         }
 
         Run(String value, String css, String action, double dx, double dy) {
+            this(value, css, action, dx, dy, null);
+        }
+
+        Run(String value, String css, String action, double dx, double dy, PdfStyle inline) {
+            this.inline = inline;
             this.dx = dx;
             this.dy = dy;
             this.value = Objects.requireNonNull(value);
@@ -654,6 +700,8 @@ public final class Blocks {
             else c.vector(svg, x, y, w, h);
         }
 
+        public Picture width(String value) { return width(points(value)); }
+        public Picture size(String w, String h) { return size(points(w),points(h)); }
         public Picture width(double w) {
             width = positive(w);
             height = 0;
@@ -718,6 +766,13 @@ public final class Blocks {
             this.value = value;
         }
 
+        private PdfStyle inline;
+
+        public Cell style(PdfStyle value) {
+            inline = Objects.requireNonNull(value);
+            return this;
+        }
+
         public Cell role(String classes) {
             this.classes = classes;
             return this;
@@ -749,6 +804,7 @@ public final class Blocks {
         Style style(PdfWeave pdf, Style parent, boolean header, Padded<?> defaults) {
             Style s = pdf.styles.resolve(parent, header ? "th" : "td", classes);
             if (defaults != null) defaults.applyPadding(s);
+            if (inline != null) inline.apply(s);
             applyPadding(s);
             if (bg != null) s.bg = Styles.color(bg);
             for (int i = 0; i < 4; i++)

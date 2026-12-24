@@ -38,6 +38,7 @@ public final class Checks {
     public static void main(String[] args) throws Exception {
         Examples.main(args);
         GenerationChecks.run();
+        CanvasChecks.run();
         String report = load("annual-report.pdf");
         check(
                 report.contains("/Count 6 ") && report.contains("/MediaBox [0 0 760 "),

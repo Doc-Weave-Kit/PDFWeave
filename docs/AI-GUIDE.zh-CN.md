@@ -62,3 +62,13 @@ PdfStats result = PdfWeave.write(java.nio.file.Paths.get("status.pdf"), pdf -> {
 - `canvas(height, painter)` 提供临时 Drawing。局部左上角为原点，单位为磅。支持 Java2D 形状填充和描边、文字、图片、裁剪和变换。作用域结束后恢复图形状态。绘制回调结束后不可继续使用 Drawing。
 - 每个任务独立使用写入器。仅执行用户提供的 Runnable，是否检测中断、抛出什么异常均由调用方决定。`progress` 节流报告页面与收尾进度，关闭后用 `stats()` 查看页数、组件、资源、字节和耗时。`debug(true)` 显示组件名称、内外边界和可用的基线。
 - 推荐使用 `PdfWeave.write(path, report)` 覆盖业务回调异常。手动 open 时若业务在写入器之外失败，应先 `abort()` 再关闭。路径输出在同目录暂存，最后检查后优先原子替换，不支持时普通移动。调用方的流不会被关闭，失败后需丢弃残缺内容。阻塞回调与原生解码器无法保证立即停止。停机时先停止接单，通知每个任务，再限时等待。
+
+## 共享样式与自绘组件
+
+从 `PdfStyle` 静态导入 `style`，从 `Blocks` 静态导入 `canvas`。把样式常量放在 [ReportTheme.java](../src/test/java/io/github/docweavekit/pdf/ReportTheme.java)，各报表分别创建文档。[CanvasReport.java](../src/test/java/io/github/docweavekit/pdf/CanvasReport.java) 展示了如何绘制矢量柱状图并复用表头。
+
+- 无参 `derive()` 可省略。每次设置都返回独立样式。`derive(other)` 按属性覆盖。支持 `bold()`、`italic()`、`wrap()` 及其布尔重载、`noWrap()`、`left()`、`center()`、`right()`。样式可传给块、`cell("Name").style(HEADER)` 和 `rich().span("Name", BASE)`。
+- `BASE.font("Helvetica","Han")` 逐码点选择第一个有字形的字体。每份文档须注册所有非内置别名。逗号分隔别名。都缺字时报错。测宽、自动换行和绘制使用同一选择规则。
+- `fontSize(11)` 与 `size(11)` 等价。支持 `fontSize("14px")`、`Page.fixed("210mm","297mm")`、`table(fixed("32mm"),auto()).width("90%")`、图片和树节点宽度。其他磅值参数可用 `points("4mm")`。**迁移提示** 原先按 1pt 解释的 1px 现在是 0.75pt。要保留旧尺寸，把旧值的 px 后缀换成 pt。
+- `canvas(height, painter)` 占满可用宽度。`canvas("80mm","30mm", painter)` 固定外宽和内容高度，左右内边距从宽度中扣除。画布作为整体分页，超宽或无法装进单页时报错。默认允许越界，`.clip()` 只保留内容区。
+- Drawing 以内容区左上为原点，向右、向下为正，单位为磅。使用 `width`、`height`、`line`、`fillRect`、`strokeRect`、`fillRoundRect`、`fillCircle`、`strokeCircle`、`text`、`image` 及 Java2D Shape。`measureText(text, style)` 计算未换行时最长一行的宽度，不含内边距。`translate`、`scale`、`rotate(角度,x,y,回调)` 和 `clip` 只影响回调内的操作。正角度为顺时针。回调结束后 Drawing 失效。

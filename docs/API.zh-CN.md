@@ -13,6 +13,30 @@ import static io.github.docweavekit.pdf.Blocks.Side.*;
 import java.nio.file.*;
 ```
 
+## 共享样式与自绘组件
+
+从 `PdfStyle` 静态导入 `style`，从 `Blocks` 静态导入 `canvas`。把样式常量放在 [ReportTheme.java](../src/test/java/io/github/docweavekit/pdf/ReportTheme.java)，各报表分别创建文档。[CanvasReport.java](../src/test/java/io/github/docweavekit/pdf/CanvasReport.java) 展示了如何绘制矢量柱状图并复用表头。
+
+```java
+public static final PdfStyle BASE = style().font("Helvetica").fontSize(11);
+public static final PdfStyle HEADER = BASE.derive().bold().center()
+    .background("#17365D").color("#FFFFFF");
+```
+
+```java
+Component progress = () -> canvas("18mm", d -> {
+    d.text("76%", 0, 0, d.width, BASE.bold());
+    d.fillRoundRect(0, 24, d.width, 8, 4, "#E4EBF1");
+    d.fillRoundRect(0, 24, d.width * .76, 8, 4, "#007568");
+}).clip();
+```
+
+- 无参 `derive()` 可省略。每次设置都返回独立样式。`derive(other)` 按属性覆盖。支持 `bold()`、`italic()`、`wrap()` 及其布尔重载、`noWrap()`、`left()`、`center()`、`right()`。样式可传给块、`cell("Name").style(HEADER)` 和 `rich().span("Name", BASE)`。
+- `BASE.font("Helvetica","Han")` 逐码点选择第一个有字形的字体。每份文档须注册所有非内置别名。逗号分隔别名。都缺字时报错。测宽、自动换行和绘制使用同一选择规则。
+- `fontSize(11)` 与 `size(11)` 等价。支持 `fontSize("14px")`、`Page.fixed("210mm","297mm")`、`table(fixed("32mm"),auto()).width("90%")`、图片和树节点宽度。其他磅值参数可用 `points("4mm")`。**迁移提示** 原先按 1pt 解释的 1px 现在是 0.75pt。要保留旧尺寸，把旧值的 px 后缀换成 pt。
+- `canvas(height, painter)` 占满可用宽度。`canvas("80mm","30mm", painter)` 固定外宽和内容高度，左右内边距从宽度中扣除。画布作为整体分页，超宽或无法装进单页时报错。默认允许越界，`.clip()` 只保留内容区。
+- Drawing 以内容区左上为原点，向右、向下为正，单位为磅。使用 `width`、`height`、`line`、`fillRect`、`strokeRect`、`fillRoundRect`、`fillCircle`、`strokeCircle`、`text`、`image` 及 Java2D Shape。`measureText(text, style)` 计算未换行时最长一行的宽度，不含内边距。`translate`、`scale`、`rotate(角度,x,y,回调)` 和 `clip` 只影响回调内的操作。正角度为顺时针。回调结束后 Drawing 失效。
+
 ## 文档
 
 | 接口 | 行为 |
@@ -111,7 +135,7 @@ pdf.page(Page.auto(400).anchor("index").add(
 pdf.page(Page.auto(560).anchor("detail").add(rich().jump("Contents", "index")));
 ```
 
-按空格、连字符和中日韩字符换行，超长单词按 Unicode 码点切分。跨行链接逐行生成批注。固定页段落可按行分页。暂不处理复杂文字塑形、双向排版、字素簇级断行或自动字体回退。
+按空格、连字符和中日韩字符换行，超长单词按 Unicode 码点切分。跨行链接逐行生成批注。固定页段落可按行分页。暂不处理复杂文字塑形、双向排版、字素簇级断行或系统字体自动发现。
 
 ### 行间距和视觉补偿
 
@@ -237,7 +261,7 @@ pdf.theme(report).page(Page.a4().add(text("Summary").role("heading"),
 
 | 属性 | 取值 |
 | --- | --- |
-| `font-family` | 单个已注册别名，默认 Helvetica |
+| `font-family` | 一个或多个按顺序排列的已注册别名，默认 Helvetica |
 | `font-size`、`line-height` | 正数字号默认 11。正数行高倍数默认 1.35。 |
 | `font-weight`、`font-style` | normal、bold 或 100 至 900 的整百值，600 以上含 600 为粗体。字形支持 normal 和 italic。 |
 | `text-align`、`vertical-align` | left、center、right。垂直方向支持 top、middle、bottom 和 baseline（单元格默认）。 |
@@ -253,7 +277,7 @@ pdf.theme(report).page(Page.a4().add(text("Summary").role("heading"),
 
 枚举值使用小写和连字符，例如 `left-right`、`hollow-triangle`。
 
-方向用 top、right、bottom、left。裸数字、pt 和 px 按同一数值处理。上表属性通过 PdfStyle.set 设置。
+方向用 top、right、bottom、left。裸数字默认 pt，支持 pt、px、in、mm、cm 和 pc。1in = 72pt = 96px = 6pc。上表属性通过 PdfStyle.set 设置。
 
 ## 字体
 

@@ -15,6 +15,8 @@ import java.util.*;
 final class Fonts {
     final Map<String, Face> faces = new LinkedHashMap<>();
     final PdfOutput out;
+    // Each document owns its registered faces and variant lookups.
+    private final Map<String,GlyphSource> chains = new HashMap<>();
 
     Fonts(PdfOutput out) {
         this.out = out;
@@ -23,7 +25,7 @@ final class Fonts {
     }
 
     void register(String alias, Path path, int index) throws IOException {
-        if (alias.trim().isEmpty() || faces.containsKey(alias))
+        if (alias.trim().isEmpty() || alias.indexOf(',') >= 0 || faces.containsKey(alias))
             throw new IllegalArgumentException("Invalid or duplicate font " + alias);
         byte[] data = extract(Files.readAllBytes(path), index);
         try {
@@ -36,6 +38,7 @@ final class Fonts {
                             font.getPSName().replaceAll("[^a-zA-Z0-9_-]", "_"),
                             font,
                             ByteBuffer.wrap(data).getInt() == 0x4f54544f ? null : data));
+            chains.clear();
         } catch (FontFormatException e) {
             throw new IOException("Invalid font: " + path, e);
         }
@@ -93,6 +96,28 @@ final class Fonts {
         return face;
     }
 
+    interface GlyphSource {
+        Glyph glyph(int cp, PdfOutput output);
+    }
+
+    GlyphSource resolve(String names, boolean bold, boolean italic) {
+        if (names.indexOf(',') < 0) return get(names, bold, italic);
+        String key = (bold ? "b" : "-") + (italic ? "i" : "-") + names;
+        GlyphSource existing = chains.get(key);
+        if (existing != null) return existing;
+        String[] aliases = names.split(",");
+        Face[] choices = new Face[aliases.length];
+        for (int i = 0; i < aliases.length; i++)
+            choices[i] = get(aliases[i].trim(), bold, italic);
+        GlyphSource chain = (cp, output) -> {
+            for (Face face : choices)
+                if (face.covers(cp)) return face.glyph(cp, output);
+            throw new IllegalArgumentException(names + " lack U+" + Integer.toHexString(cp));
+        };
+        chains.put(key,chain);
+        return chain;
+    }
+
     void finish() {
         for (Face f : faces.values()) for (Subset s : f.parts) s.write(out, f);
     }
@@ -100,7 +125,7 @@ final class Fonts {
     static final FontRenderContext FRC = new FontRenderContext(null, true, true);
     static final Charset WIN = Charset.forName("windows-1252");
 
-    static final class Face {
+    static final class Face implements GlyphSource {
         final String name;
         final Font font;
         final byte[] ttf;
@@ -113,13 +138,22 @@ final class Fonts {
             this.ttf = ttf;
         }
 
-        Glyph glyph(int cp, PdfOutput out) {
+        private final CharsetEncoder encoder = WIN.newEncoder();
+
+        boolean covers(int cp) {
+            if (used.containsKey(cp)) return true;
+            if (font != null) return font.canDisplay(cp);
+            return cp >= 32 && cp < 127 || cp >= 160 && cp <= 255
+                    || cp > 255 && cp <= Character.MAX_VALUE && encoder.canEncode((char)cp);
+        }
+
+        @Override public Glyph glyph(int cp, PdfOutput out) {
             Glyph g = used.get(cp);
             if (g != null) return g;
             String s = new String(Character.toChars(cp));
             int width, code, gid = 0;
             if (font == null) {
-                if (!WIN.newEncoder().canEncode(s))
+                if (!encoder.canEncode(s))
                     throw new IllegalArgumentException("Register a font for " + s);
                 code = s.getBytes(WIN)[0] & 255;
                 if (code < 32 || code == 127)

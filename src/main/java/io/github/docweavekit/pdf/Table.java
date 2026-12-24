@@ -64,6 +64,16 @@ public final class Table extends Block<Table> {
         weights = null;
     }
 
+    public Table width(String value) {
+        String s = value.trim();
+        if (s.endsWith("%")) {
+            String percent = s.substring(0,s.length()-1).trim();
+            if (!percent.matches("[0-9]*\\.?[0-9]+")) throw new IllegalArgumentException("Invalid percentage");
+            return widthPercent(Double.parseDouble(percent));
+        }
+        return width(points(s));
+    }
+
     public Table width(double points) {
         width = positive(points);
         percent = 0;
