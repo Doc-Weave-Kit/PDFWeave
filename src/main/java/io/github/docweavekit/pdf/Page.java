@@ -108,6 +108,24 @@ public final class Page extends PageOptions<Page> {
         return this;
     }
 
+    public Page at(Position position,Component component) { return at(Area.PAGE,position,component); }
+    public Page at(Area area,Position position,Component component) {
+        overlays.add(new Overlay(area,place(position,component)));
+        return this;
+    }
+    public Page at(Area area,Layer layer) {
+        overlays.add(new Overlay(area,layer));
+        return this;
+    }
+
+    /** Offset the most recent anchored layer in points, positive right and down. */
+    public Page offset(double x,double y) {
+        if (overlays.isEmpty() || overlays.get(overlays.size()-1).layer==null)
+            throw new IllegalStateException("offset requires an anchored layer");
+        overlays.get(overlays.size()-1).layer.offset(x,y);
+        return this;
+    }
+
     public Page add(Component... components) {
         Collections.addAll(body, components);
         return this;
@@ -116,8 +134,20 @@ public final class Page extends PageOptions<Page> {
     static final class Overlay {
         final double x, y, width;
         final Component component;
+        final Area area;
+        final Layer layer;
+
+        Overlay(Area area,Layer layer) {
+            this.area=Objects.requireNonNull(area);
+            this.layer=place(layer.position,layer.component).offset(layer.dx,layer.dy);
+            this.layer.width=layer.width;
+            this.component=layer.component;
+            x=y=width=0;
+        }
 
         Overlay(double x, double y, double width, Component component) {
+            layer=null;
+            area=Area.PAGE;
             this.x = x;
             this.y = y;
             this.width = width;

@@ -67,6 +67,16 @@ final class ControlChecks {
         check(totals.size()==2 && totals.get(1).contains(encoded("E"))
                 && totals.get(1).contains(encoded("TOTAL")),"footer with data");
         reject(()->table(1).minRowsOnFirstPage(-1));
+        String anchor=pages(page().bodyPadding(10).at(Area.BODY,Position.BOTTOM_RIGHT,
+                space(12).basis(fixed(50)).style(PdfStyle.style().background("red"))).offset(-3,-4)).get(0);
+        check(anchor.contains("237 14 50 12 re"),"anchored overlay "+anchor);
+        String layered=pages(page().add(overlay(space(80),
+                center(space(20).style(PdfStyle.style().background("red"))).width(40),
+                bottomRight(space(10).style(PdfStyle.style().background("blue"))).width(20)))).get(0);
+        check(layered.contains("130 50 40 20 re") && layered.contains("280 20 20 10 re"),"local layers");
+        List<String> variants=pages(page().evenPages(p->p.margin(0,60)).add(space(90),
+                responsive(c->c.width()>200 ? text("wide") : text("narrow"))));
+        check(variants.size()==2 && variants.get(1).contains(encoded("narrow")),"responsive move");
         List<Double> widths=new ArrayList<>();
         pages(page().add(row(canvas(10,d->widths.add(d.width)).minWidth(180).flex(1),
                 canvas(10,d->widths.add(d.width)).flex(1)),

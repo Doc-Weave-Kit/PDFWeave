@@ -647,6 +647,93 @@ public final class Blocks {
     }
 
     /** Atomic horizontal group. Unconstrained text takes its natural width. */
+    public enum Area { PAGE, MARGIN, BODY }
+    public enum Position {
+        TOP_LEFT, TOP_CENTER, TOP_RIGHT,
+        CENTER_LEFT, CENTER, CENTER_RIGHT,
+        BOTTOM_LEFT, BOTTOM_CENTER, BOTTOM_RIGHT;
+        double x(double remaining) { return (ordinal()%3)*remaining/2; }
+        double y(double remaining) { return (ordinal()/3)*remaining/2; }
+    }
+
+    public static Layer place(Position position,Component component) {
+        return new Layer(position,component);
+    }
+    public static Layer center(Component component) { return place(Position.CENTER,component); }
+    public static Layer bottomRight(Component component) { return place(Position.BOTTOM_RIGHT,component); }
+
+    public static final class Layer {
+        final Position position;
+        final Component component;
+        double dx,dy,width;
+        Layer(Position position,Component component) {
+            this.position=Objects.requireNonNull(position);
+            this.component=Objects.requireNonNull(component);
+        }
+        public Layer offset(double x,double y) { dx=finite(x); dy=finite(y); return this; }
+        public Layer width(double w) { width=positive(w); return this; }
+        public Layer width(String w) { return width(points(w)); }
+    }
+
+    public static Overlay overlay(Component base,Layer... layers) { return new Overlay(base,layers); }
+
+    public static final class Overlay extends Block<Overlay> {
+        private final Component base;
+        private final Layer[] layers;
+        Overlay(Component base,Layer[] layers) {
+            super("overlay");
+            this.base=Objects.requireNonNull(base);
+            this.layers=layers.clone();
+        }
+        Box content(PdfWeave pdf,Style style,double width) {
+            Box background=pdf.render(base).measure(pdf,style,width);
+            if (background==Box.HIDDEN) return background;
+            List<Box> boxes=new ArrayList<>();
+            for (Layer layer:layers) {
+                Block<?> block=pdf.render(layer.component);
+                double w=layer.width>0 ? layer.width : Grid.preferred(block,pdf,style,width);
+                Box b=block.measure(pdf,style,w);
+                if (b==Box.HIDDEN) continue;
+                double x=layer.position.x(width-w)+layer.dx;
+                double y=layer.position.y(background.h-b.h)+layer.dy;
+                if (x<-.001 || y<-.001 || x+w>width+.001 || y+b.h>background.h+.001)
+                    throw new IllegalArgumentException("Layer outside overlay bounds");
+                boxes.add(b.shift(x,y));
+            }
+            return new Box(background.h,background.baseline,(c,x,y)->{
+                background.draw(c,x,y);
+                for (Box layer:boxes) layer.draw(c,x,y);
+            });
+        }
+    }
+
+    public static final class LayoutContext {
+        private final double width;
+        LayoutContext(double width) { this.width=width; }
+        public double width() { return width; }
+    }
+
+    /** Select an atomic layout. The factory may be called again at a different width. */
+    public static Responsive responsive(java.util.function.Function<LayoutContext,Component> factory) {
+        return new Responsive(factory);
+    }
+
+    public static final class Responsive extends Block<Responsive> {
+        private final java.util.function.Function<LayoutContext,Component> factory;
+        Responsive(java.util.function.Function<LayoutContext,Component> factory) {
+            super("responsive");
+            this.factory=Objects.requireNonNull(factory);
+        }
+        Box content(PdfWeave pdf,Style style,double width) {
+            // Different branches may visit completely different providers.
+            Remeasure outer=pdf.active;
+            try {
+                pdf.active=null;
+                return factory.apply(new LayoutContext(width)).render().measure(pdf,style,width);
+            } finally { pdf.active=outer; }
+        }
+    }
+
     public static Grid wrap(Component... children) { return new Grid(0,Arrays.asList(children)); }
     public static Grid wrap(Iterable<? extends Component> children) { return new Grid(0,children); }
     public static Grid grid(int columns,Component... children) { return grid(columns,Arrays.asList(children)); }

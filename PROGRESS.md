@@ -8,5 +8,5 @@ Each checkpoint is committed to main with its tests. Use the Git history of this
 - [x] Outer margins, fixed-page and horizontal spacers, CLONE and CONTINUOUS on flow. 1,841 checks passed.
 - [x] Wrapping rows and column-span grids, automatic whole-row pagination. 1,875 checks passed.
 - [x] Best-effort table first and last row minima and footer grouping. Single-pass lookahead preserves rowspan groups. 1,912 checks passed.
-- [ ] Anchored layers, overlays and width-dependent components.
+- [x] Nine-position anchors against paper, margin or body, local overlays, width-dependent atomic components. 1,942 checks passed.
 - [ ] Bilingual documentation, examples and final regression checks.
