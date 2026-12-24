@@ -291,6 +291,24 @@ public final class Blocks {
         public B maxHeight(double pt) { return style(PdfStyle.style().set("max-height",Double.toString(pt))); }
         public B fixedHeight(double pt) { return style(PdfStyle.style().set("height",Double.toString(pt))); }
 
+        public B radius(double v) { return style(PdfStyle.style().radius(v)); }
+        public B radius(String v) { return style(PdfStyle.style().radius(v)); }
+        public B radius(double a,double b,double c,double d) { return style(PdfStyle.style().radius(a,b,c,d)); }
+        public B radius(String a,String b,String c,String d) { return style(PdfStyle.style().radius(a,b,c,d)); }
+        public B radiusTop(double v) { return style(PdfStyle.style().radiusTop(v)); }
+        public B radiusTop(String v) { return style(PdfStyle.style().radiusTop(v)); }
+        public B radiusBottom(double v) { return style(PdfStyle.style().radiusBottom(v)); }
+        public B radiusBottom(String v) { return style(PdfStyle.style().radiusBottom(v)); }
+        public B clip(boolean v) { return style(PdfStyle.style().clip(v)); }
+        public B radiusTopLeft(double v) { return style(PdfStyle.style().radiusTopLeft(v)); }
+        public B radiusTopLeft(String v) { return style(PdfStyle.style().radiusTopLeft(v)); }
+        public B radiusTopRight(double v) { return style(PdfStyle.style().radiusTopRight(v)); }
+        public B radiusTopRight(String v) { return style(PdfStyle.style().radiusTopRight(v)); }
+        public B radiusBottomRight(double v) { return style(PdfStyle.style().radiusBottomRight(v)); }
+        public B radiusBottomRight(String v) { return style(PdfStyle.style().radiusBottomRight(v)); }
+        public B radiusBottomLeft(double v) { return style(PdfStyle.style().radiusBottomLeft(v)); }
+        public B radiusBottomLeft(String v) { return style(PdfStyle.style().radiusBottomLeft(v)); }
+        public B gradient(String top,String bottom) { return style(PdfStyle.style().gradient(top,bottom)); }
         double ratio;
         boolean fill;
         public B fixedWidth(double pt) {

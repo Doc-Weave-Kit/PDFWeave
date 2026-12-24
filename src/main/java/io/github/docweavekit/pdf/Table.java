@@ -13,6 +13,8 @@ public final class Table extends Block<Table> {
     private final Column.Grid grid;
     private double width, percent;
     private boolean center;
+    private PageDecoration decoration=PageDecoration.CLONE;
+    public Table pageDecoration(PageDecoration value) { decoration=Objects.requireNonNull(value); return this; }
     private TableLayout policy;
     private Function<TableLayout.Context,PdfStyle> cellRule;
     public Table layout(TableLayout value) { policy=Objects.requireNonNull(value); return this; }
@@ -411,12 +413,15 @@ public final class Table extends Block<Table> {
             Function<double[],Box> footer=x->summary(pdf,style,x[x.length-1],accepted);
             add(footer.apply(x),footer);
         }
-        Box box() {
-            Box b = rowsBox(boxes).wrap(style,w).shift(center ? (available-w)/2 : 0,0);
+        boolean continued;
+        Box box(boolean last) {
+            Style panel=decoration==PageDecoration.CLONE ? style : style.fragment(!continued,last);
+            Box b = rowsBox(boxes).wrap(panel,w).shift(center ? (available-w)/2 : 0,0);
             if (movable) b.resize = width -> {
                 Part resized = new Part(style,style.constrain(width),false);
                 for (Function<double[],Box> layout : layouts) resized.add(layout.apply(resized.x),layout);
-                return resized.box();
+                resized.continued=continued;
+                return resized.box(last);
             };
             return b;
         }
@@ -505,7 +510,7 @@ public final class Table extends Block<Table> {
                 if (hasRow) {
                     if (footerHeight>0 && part.accepted==null) part.accepted=Collections.emptyList();
                     part.complete(f.pdf);
-                    f.add(part.box());
+                    f.add(part.box(false));
                 }
                 boolean show=!hasRow || repeat;
                 double reserved=show ? header.h : 0;
@@ -515,6 +520,7 @@ public final class Table extends Block<Table> {
                 f.next(s.height(reserved+b.h),detail);
                 double oldWidth=part.w;
                 part=new Part(s,f.width,movable);
+                part.continued=hasRow;
                 if (show && oldWidth!=part.w) header=title.apply(part.x);
                 if (hasRow && continuation!=null) {
                     Function<double[],Box> label=x->f.pdf.render(continuation).measure(f.pdf,s,x[x.length-1]);
@@ -546,7 +552,7 @@ public final class Table extends Block<Table> {
         }
         if (footerHeight>0 && part.accepted==null) part.accepted=Collections.emptyList();
         part.complete(f.pdf);
-        f.add(part.box());
+        f.add(part.box(true));
     }
 
     private static final class Slot {

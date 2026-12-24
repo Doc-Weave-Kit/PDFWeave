@@ -15,6 +15,10 @@ public final class PdfStyle {
 
     public PdfStyle set(String name, String value) {
         Consumer<Styles.Style> change = Styles.Style.compile(name, value);
+        return property(name,change);
+    }
+
+    private PdfStyle property(String name,Consumer<Styles.Style> change) {
         Map<String, Consumer<Styles.Style>> copy = new LinkedHashMap<>(properties);
         copy.remove(name);
         copy.put(name, change);
@@ -38,6 +42,31 @@ public final class PdfStyle {
         return result;
     }
 
+    public PdfStyle radius(double v) { return radius(v,v,v,v); }
+    public PdfStyle radius(String v) { return radius(Blocks.points(v)); }
+    public PdfStyle radius(double a,double b,double c,double d) { return radiusTopLeft(a).radiusTopRight(b).radiusBottomRight(c).radiusBottomLeft(d); }
+    public PdfStyle radius(String a,String b,String c,String d) { return radius(Blocks.points(a),Blocks.points(b),Blocks.points(c),Blocks.points(d)); }
+    public PdfStyle radiusTop(double v) { return radiusTopLeft(v).radiusTopRight(v); }
+    public PdfStyle radiusTop(String v) { return radiusTop(Blocks.points(v)); }
+    public PdfStyle radiusBottom(double v) { return radiusBottomLeft(v).radiusBottomRight(v); }
+    public PdfStyle radiusBottom(String v) { return radiusBottom(Blocks.points(v)); }
+    public PdfStyle clip(boolean v) { return property("clip",s->s.clip=v); }
+    public PdfStyle radiusTopLeft(double v) { return corner(0,v); }
+    public PdfStyle radiusTopLeft(String v) { return radiusTopLeft(Blocks.points(v)); }
+    public PdfStyle radiusTopRight(double v) { return corner(1,v); }
+    public PdfStyle radiusTopRight(String v) { return radiusTopRight(Blocks.points(v)); }
+    public PdfStyle radiusBottomRight(double v) { return corner(2,v); }
+    public PdfStyle radiusBottomRight(String v) { return radiusBottomRight(Blocks.points(v)); }
+    public PdfStyle radiusBottomLeft(double v) { return corner(3,v); }
+    public PdfStyle radiusBottomLeft(String v) { return radiusBottomLeft(Blocks.points(v)); }
+    private PdfStyle corner(int index,double value) {
+        Blocks.nonnegative(value);
+        return property("corner"+index,s->s.corner(index,value));
+    }
+    public PdfStyle gradient(String top,String bottom) {
+        java.awt.Color a=Objects.requireNonNull(Styles.color(top)),b=Objects.requireNonNull(Styles.color(bottom));
+        return property("gradient",s->{ s.from=a; s.to=b; });
+    }
     public PdfStyle firstLineIndent(double value) { return set("first-line-indent", Double.toString(value)); }
     public PdfStyle hangingIndent(double value) { return set("hanging-indent", Double.toString(value)); }
     public PdfStyle letterSpacing(double value) { return set("letter-spacing", Double.toString(value)); }

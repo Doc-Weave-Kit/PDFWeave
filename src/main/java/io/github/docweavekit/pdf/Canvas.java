@@ -24,7 +24,20 @@ final class Canvas {
         this.height = height;
     }
 
-    private static String rgb(Color color) {
+    final Set<Integer> shadings=new LinkedHashSet<>();
+    private Area outlineClip;
+    void clipPath(Shape outline,Runnable body) {
+        Area prior=outlineClip;
+        AffineTransform device=new AffineTransform(scale,0,0,scale,translateX,translateY);
+        outlineClip=new Area(device.createTransformedShape(outline));
+        if (prior!=null) outlineClip.intersect(prior);
+        ops.append("q ");
+        SvgPdf.path(ops,new AffineTransform(1,0,0,-1,0,height).createTransformedShape(outline));
+        ops.append(" W n\n");
+        try { body.run(); }
+        finally { ops.append("Q\n"); outlineClip=prior; }
+    }
+    static String rgb(Color color) {
         return n(color.getRed() / 255d)
                 + " "
                 + n(color.getGreen() / 255d)
@@ -211,6 +224,13 @@ final class Canvas {
             y=visible.getY();
             w=visible.getWidth();
             h=visible.getHeight();
+        }
+        if (outlineClip!=null && !outlineClip.contains(x,y,w,h)) {
+            Area a=new Area(new Rectangle2D.Double(x,y,w,h));
+            a.intersect(outlineClip);
+            if (a.isEmpty()) return;
+            Rectangle2D visible=a.getBounds2D();
+            x=visible.getX(); y=visible.getY(); w=visible.getWidth(); h=visible.getHeight();
         }
         String key = action.substring(action.indexOf(':') + 1);
         String body = "/Subtype /Link /Border [0 0 0] ";

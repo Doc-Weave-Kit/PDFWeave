@@ -45,6 +45,12 @@ final class RoadmapChecks {
                 })));
         check(counts.equals(Arrays.asList(2,1)) && result.size()==2 &&
                 result.get(1).contains(encoded("more")),"single-count page subtotals");
+        result=pages(page(50,table(1).radius(100,6,8,4).pageDecoration(PageDecoration.CONTINUOUS)
+                .header("Head").row("one").row("two").row("three")));
+        check(result.size()==3 && result.get(0).contains(" W n") && !result.get(1).contains(" W n")
+                && result.get(2).contains(" W n"),"continuous clipping");
+        check(pages(page(50,text("Layer").radiusTop("2mm").gradient("red","blue"))).get(0)
+                .contains(" sh Q"),"gradient");
         // next
     }
 }

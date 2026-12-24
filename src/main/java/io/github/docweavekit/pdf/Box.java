@@ -81,18 +81,26 @@ final class Box {
                 baseline + s.offset(height, h),
                 (c, x, y) -> {
                     c.enter(s,x,y,w,height,h,null);
-                    if (s.radius > 0) c.panel(s, x, y, w, height);
-                    else c.fill(s.bg, x, y, w, height);
-                    double left=x+s.pad[3], top=y+s.offset(height,h);
-                    if (s.fixedHeight>0 || s.maxHeight>0)
-                        c.clipped(left,y+s.pad[0],s.inner(w),height-s.pad[0]-s.pad[2],()->draw(c,left,top));
-                    else draw(c,left,top);
-                    if (s.radius == 0) c.edges(s, x, y, w, height);
+                    if (s.radius>0 || s.from!=null)
+                        Panel.paint(c,s,x,y,w,height,()->paintBody(c,s,x,y,w,height));
+                    else {
+                        c.fill(s.bg,x,y,w,height);
+                        paintBody(c,s,x,y,w,height);
+                        c.edges(s,x,y,w,height);
+                    }
                     c.leave(s,x,y,w,height,h,baseline,null);
                 });
         if (s.fixedHeight==0)
             result.extend = target -> wrap(s,w,s.maxHeight>0 ? Math.min(target,s.maxHeight) : target);
         return result;
+    }
+
+    private void paintBody(Canvas c,Style s,double x,double y,double w,double height) {
+                    double left=x+s.pad[3], top=y+s.offset(height,h);
+                    if (s.fixedHeight>0 || s.maxHeight>0)
+                        c.clipped(left,y+s.pad[0],s.inner(w),height-s.pad[0]-s.pad[2],()->draw(c,left,top));
+                    else draw(c,left,top);
+
     }
 
     static Box body(List<Box> children,double gap,double room) {

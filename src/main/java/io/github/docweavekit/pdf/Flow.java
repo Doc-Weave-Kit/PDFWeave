@@ -238,7 +238,7 @@ final class Flow {
     private Box fragment(List<Box> children,boolean more) {
         Style part=root;
         if (decoration==PageDecoration.CONTINUOUS) {
-            part=root.snapshot();
+            part=root.fragment(!continued,!more);
             if (continued) part.edge[0]=null;
             if (more) {
                 part.pad[2]=0;

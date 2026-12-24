@@ -174,6 +174,21 @@ final class Styles {
             return limit==0 ? Double.POSITIVE_INFINITY : limit-pad[0]-pad[2];
         }
         double minWidth, maxWidth, radius, lineGap, dx, dy;
+        Color from,to;
+        double[] corners;
+        boolean clip=true;
+        void corner(int i,double v) {
+            if (corners==null) corners=new double[]{radius,radius,radius,radius};
+            corners[i]=v;
+            radius=Math.max(Math.max(corners[0],corners[1]),Math.max(corners[2],corners[3]));
+        }
+        Style fragment(boolean first,boolean last) {
+            if (first && last) return this;
+            Style s=snapshot();
+            if (!first) { s.edge[0]=null; s.corner(0,0); s.corner(1,0); }
+            if (!last) { s.edge[2]=null; s.corner(2,0); s.corner(3,0); }
+            return s;
+        }
         Map<String, String> options;
 
         void option(String key, String value) {
@@ -197,6 +212,7 @@ final class Styles {
             try {
                 Style copy=(Style)super.clone();
                 copy.pad=pad.clone();
+                if (corners!=null) copy.corners=corners.clone();
                 copy.edge=edge.clone();
                 if (margin!=null) copy.margin=margin.clone();
                 return copy;
@@ -262,7 +278,7 @@ final class Styles {
                 case "background":
                 case "background-color":
                     Color bg = color(v);
-                    return s -> s.bg = bg;
+                    return s -> { s.bg=bg; s.from=s.to=null; };
                 case "line-gap":
                     double lineGap = length(v);
                     return s -> s.lineGap = lineGap;
@@ -278,7 +294,7 @@ final class Styles {
                     return s -> s.maxWidth = maxWidth;
                 case "border-radius":
                     double radius = length(v);
-                    return s -> s.radius = radius;
+                    return s -> { s.radius=radius; s.corners=null; };
                 case "tree-align":
                 case "node-align":
                 case "level-align":
