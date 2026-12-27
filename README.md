@@ -251,3 +251,7 @@ PdfStats result = PdfWeave.write(java.nio.file.Paths.get("status.pdf"), pdf -> {
 - `canvas(height, painter)` supplies a temporary Drawing with local top-left coordinates in points. Use fill and stroke with Java2D shapes, text, image, clip and transform. Scoped operations restore graphics state. The callback runs during painting. It must not retain the drawing.
 - One writer per thread and job. The caller's Runnable decides when to throw. No implicit interrupt checks. `progress(stats -> ...)` samples pages and finalization. Read `stats()` after closing for page, component, resource, output byte and timing data. `debug(true)` marks wrapped components, padding and available baselines.
 - Use `PdfWeave.write(path, report)` to cover exceptions in your own callback. With manual open, call `abort()` before closing if application code fails outside the writer. Path publication uses a sibling stage, a last check, then atomic replacement where available and regular replacement otherwise. Caller streams stay open, and incomplete bytes must be discarded. Cancellation cannot interrupt arbitrary blocking callbacks or native decoders. Stop new jobs, signal each active job and wait up to a caller-defined deadline.
+
+## License
+
+This project is licensed under the [Apache License 2.0](LICENSE). Third-party components retain their respective licenses.
