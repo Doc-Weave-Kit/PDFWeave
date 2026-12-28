@@ -1,9 +1,12 @@
 from pathlib import Path
 import xml.etree.ElementTree as ET
-import zipfile, hashlib, shutil
+import zipfile, hashlib, shutil, os
 
 out = Path("target/artifacts")
 out.mkdir(parents=True, exist_ok=True)
+for stale in out.glob("*-standalone-sources.zip"):
+    stale.unlink()
+sources = os.environ.get("BUILD_SOURCES", "").lower() == "true"
 def read(p):
     return ET.parse(p / "pom.xml").getroot()
 def field(x, k):
@@ -37,6 +40,8 @@ for key,(p,x) in projects.items():
     version = field(x,"version") or field(parent,"version")
     jar = p / "target" / (name + "-" + version + ".jar")
     shutil.copy2(jar,out / jar.name)
+    if not sources:
+        continue
     seen = set()
     closure(key,seen)
     entries = {}
