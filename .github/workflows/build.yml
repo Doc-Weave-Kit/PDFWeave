@@ -19,8 +19,12 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Build and test
-        run: mvn -B -ntp clean verify
-      - name: Package standalone sources and verify checksums
+        env:
+          SKIP_SOURCES: ${{ github.event_name != 'workflow_dispatch' }}
+        run: mvn -B -ntp clean verify -Dmaven.source.skip="$SKIP_SOURCES"
+      - name: Package artifacts and verify checksums
+        env:
+          BUILD_SOURCES: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           python3 tools/package-artifacts.py
           cd target/artifacts
